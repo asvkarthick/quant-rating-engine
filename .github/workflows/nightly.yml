@@ -69,6 +69,12 @@ jobs:
       - name: Build static site
         run: python -m quantrating site --out site --days 365
 
+      # NEW v2.2: price charts + key statistics (always both markets, because each
+      # deploy replaces the whole site). Not committed - only deployed.
+      - name: Build price charts
+        continue-on-error: true
+        run: python -m quantrating charts --market us in --out site/data/charts $OFFLINE
+
       - name: Commit history and latest results
         if: ${{ !inputs.offline }}
         run: |
