@@ -21,6 +21,9 @@ jobs:
       - name: S&P 500 list
         continue-on-error: true
         run: python -m quantrating universe --market us --source index
+      - name: Nasdaq-100 list (Wikipedia)       # NEW
+        continue-on-error: true
+        run: python -m quantrating universe --market us --source ndx100
       - name: Nifty 500 list (niftyindices.com)
         continue-on-error: true
         run: python -m quantrating universe --market in --source index
