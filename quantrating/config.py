@@ -69,13 +69,25 @@ MARKETS = {
     "us": {
         "name": "United States", "benchmark": "SPY", "benchmark_name": "S&P 500 (SPY)",
         "universe": os.path.join(ROOT, "universes", "us_sp500.csv"),
+        # NEW: the US universe is the union of several index lists; each stock is
+        # tagged with the indices it belongs to (e.g. "SP500;NDX100").
+        "universes": {
+            "SP500": os.path.join(ROOT, "universes", "us_sp500.csv"),
+            "NDX100": os.path.join(ROOT, "universes", "us_ndx100.csv"),
+        },
+        "etf_universe": os.path.join(ROOT, "universes", "us_etfs.csv"),     # NEW
         "currency": "USD", "require_analysts": True,
         "universe_url": "https://raw.githubusercontent.com/datasets/"
                         "s-and-p-500-companies/main/data/constituents.csv",
+        "index_urls": {                                                     # NEW
+            "NDX100": "https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies",
+        },
     },
     "in": {
         "name": "India (NSE)", "benchmark": "^NSEI", "benchmark_name": "Nifty 50",
         "universe": os.path.join(ROOT, "universes", "in_nifty.csv"),
+        "universes": {"NIFTY": os.path.join(ROOT, "universes", "in_nifty.csv")},   # NEW
+        "etf_universe": os.path.join(ROOT, "universes", "in_etfs.csv"),           # NEW
         "currency": "INR", "require_analysts": False,
         "universe_url": "https://niftyindices.com/IndexConstituent/ind_nifty500list.csv",
     },
@@ -132,6 +144,34 @@ INFO_KEYS = [
     "profitMargins", "returnOnEquity", "returnOnAssets", "beta",
     "numberOfAnalystOpinions", "recommendationMean", "dividendYield",
 ]
+
+
+# NEW: friendly names for index tags shown on the website and in the CLI.
+INDEX_NAMES = {"SP500": "S&P 500", "NDX100": "Nasdaq-100 (QQQ)", "NIFTY": "Nifty",
+               "CUSTOM": "Custom list"}
+
+# ---------------------------------------------------------------------------
+# NEW: ETF model.  ETFs are graded against the other ETFs of the same market.
+# metric -> +1 (higher is better) / -1 (lower is better)
+# ---------------------------------------------------------------------------
+ETF_FACTORS = {
+    "momentum": {"ret_1m": +1, "ret_3m": +1, "ret_6m": +1, "ret_12m": +1,
+                 "px_vs_sma50": +1, "px_vs_sma200": +1},
+    "expenses": {"expense_ratio": -1},
+    "dividends": {"div_yield": +1},
+    "risk": {"vol_1y": -1, "max_dd_1y": +1, "beta_3y": -1},   # max_dd is negative: higher = smaller loss
+    "liquidity": {"log_aum": +1, "log_dollar_volume": +1},
+    "holdings": {"holdings_score": +1},
+}
+ETF_FACTOR_NAMES = list(ETF_FACTORS)
+ETF_METRICS = [m for ms in ETF_FACTORS.values() for m in ms]
+ETF_WEIGHTS = {"momentum": 0.25, "holdings": 0.25, "risk": 0.15, "expenses": 0.15,
+               "liquidity": 0.10, "dividends": 0.10}
+ETF_MIN_FACTORS = 3
+ETF_MIN_HOLDINGS_COVERAGE = 0.30   # need >= 30% of the fund's weight rated to grade "holdings"
+ETF_INFO_KEYS = ["shortName", "longName", "quoteType", "category", "fundFamily", "totalAssets",
+                 "netExpenseRatio", "annualReportExpenseRatio", "yield", "dividendYield",
+                 "trailingAnnualDividendYield", "beta3Year", "averageVolume", "currency"]
 
 
 def market_of(ticker):

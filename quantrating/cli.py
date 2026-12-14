@@ -13,19 +13,31 @@ import sys
 import pandas as pd
 
 from . import config as C
-from .data import build_universe, log
-from .engine import OUT_ROOT, compare_with_sa, rate_market, run_nightly, write_report
+from .data import build_universe, index_members, load_etf_universe, load_universe, log
+from .engine import (OUT_ROOT, compare_with_sa, rate_etf_list, rate_market, run_nightly,
+                     write_report)
 from .site import build_site
 
 
 def cmd_rate(a):
-    tickers = a.tickers
+    tickers = list(a.tickers)
+    if a.index:                                   # NEW: rate every member of an index
+        m = a.market or ("in" if a.index.upper() == "NIFTY" else "us")
+        members = index_members(load_universe(m), a.index.upper())
+        if not members:
+            sys.exit(f"no members for index {a.index} (known: {', '.join(C.INDEX_NAMES)})")
+        log(f"Rating all {len(members)} members of {C.INDEX_NAMES.get(a.index.upper(), a.index)}")
+        tickers += members
     if not tickers:
         sys.exit("give at least one ticker, e.g.  python -m quantrating rate AAPL RELIANCE.NS")
-    by_market = {}
+    by_market, etf_targets = {}, {}
     for t in tickers:
         m = a.market or C.market_of(t)
-        by_market.setdefault(m, []).append(C.normalize_ticker(t, m))
+        t = C.normalize_ticker(t, m)
+        if a.etf or t in load_etf_universe(m).index:      # NEW: ETFs go to the ETF model
+            etf_targets.setdefault(m, []).append(t)
+        else:
+            by_market.setdefault(m, []).append(t)
     out = a.out or os.path.join(OUT_ROOT, "rate")
     os.makedirs(out, exist_ok=True)
     results, all_res = [], []
@@ -46,23 +58,41 @@ def cmd_rate(a):
         res.loc[found].to_csv(os.path.join(out, f"ratings_{m}.csv"))
         results.append((m, res, mt, pct, found, source))
         all_res.append(res)
+    etf_results = []                                   # NEW: ETF ratings
+    ecols = ["category", "quant_rating", "quant_score", "expense_ratio", "div_yield",
+             "holdings_score", "holdings_coverage"] + [f + "_grade" for f in C.ETF_FACTOR_NAMES]
+    for m, targets in etf_targets.items():
+        res, mt, pct, holdings, source = rate_etf_list(m, targets, offline=a.offline,
+                                                       max_age_days=a.max_age)
+        found = [t for t in dict.fromkeys(targets) if t in res.index]
+        print(f"\n=== ETFs - {C.MARKETS[m]['name']} ({len(res)} ETFs compared, data: {source}) ===")
+        with pd.option_context("display.width", 240, "display.max_columns", 30,
+                               "display.float_format", "{:.4g}".format):
+            print(res.loc[found, ecols].to_string())
+        for t in found:
+            h = holdings[t]
+            if h["top"]:
+                print(f"  {t} holdings ({h['rule']}, {h['n']} names, {h['coverage']:.0%} of weight rated): "
+                      + ", ".join(f"{x[0]} {x[1]:.1%} {x[3] or 'NR'}" for x in h["top"][:8]))
+        res.loc[found].to_csv(os.path.join(out, f"etf_ratings_{m}.csv"))
+        etf_results.append((m, res, mt, pct, found, source, holdings))
     cmp_ = stats = None
-    if a.compare:
-        cmp_, stats = compare_with_sa(pd.concat(all_res), a.compare)
+    if a.compare and all_res:
+        cmp_, stats = compare_with_sa(pd.concat(all_res), a.compare)  # noqa
         if not cmp_.empty:
             print("\nComparison with Seeking Alpha:")
             print(cmp_[["sa_rating", "sa_score", "our_rating", "our_score"]].to_string())
             print(json.dumps(stats, indent=2))
             cmp_.to_csv(os.path.join(out, "sa_comparison.csv"))
     report = os.path.join(out, "report.html")
-    write_report(results, report, cmp_, stats)
+    write_report(results, report, cmp_, stats, etf_results=etf_results)
     print(f"\nReport: {report}")
 
 
 def cmd_nightly(a):
     for m in a.market:
         run_nightly(m, offline=a.offline, as_of=a.as_of, universe_path=a.universe,
-                    limit=a.limit, max_age_days=a.max_age, light=a.light)
+                    limit=a.limit, max_age_days=a.max_age, light=a.light, etfs=not a.no_etfs)
 
 
 def cmd_site(a):
@@ -81,6 +111,8 @@ def main(argv=None):
     r = sub.add_parser("rate", help="rate one or more tickers")
     r.add_argument("tickers", nargs="*", help="e.g. AAPL MSFT RELIANCE.NS TCS.NS")
     r.add_argument("--market", choices=list(C.MARKETS), help="force market (default: from suffix)")
+    r.add_argument("--index", help="NEW: rate all members of an index: NDX100 (QQQ), SP500, NIFTY")
+    r.add_argument("--etf", action="store_true", help="NEW: treat the tickers as ETFs")
     r.add_argument("--scope", choices=["sector", "market"], default="sector",
                    help="compare with the target sectors only (fast, default) or the whole universe")
     r.add_argument("--universe", help="custom universe CSV (ticker,name,sector)")
@@ -102,6 +134,7 @@ def main(argv=None):
     n.add_argument("--limit", type=int, help="only the first N stocks (testing)")
     n.add_argument("--max-age", type=float, default=1.0, help="re-use cached fundamentals up to N days")
     n.add_argument("--light", action="store_true", help="skip income statements (faster)")
+    n.add_argument("--no-etfs", action="store_true", help="NEW: skip the ETF ratings")
     n.set_defaults(func=cmd_nightly)
 
     s = sub.add_parser("site", help="build the static website")
@@ -112,8 +145,9 @@ def main(argv=None):
 
     u = sub.add_parser("universe", help="refresh a universe file")
     u.add_argument("--market", required=True, choices=list(C.MARKETS))
-    u.add_argument("--source", choices=["index", "yahoo"], default="index",
-                   help="index = S&P 500 / Nifty 500 list; yahoo = top companies of every Yahoo industry")
+    u.add_argument("--source", choices=["index", "ndx100", "yahoo"], default="index",
+                   help="index = S&P 500 / Nifty 500 list; ndx100 = Nasdaq-100 (NEW); "
+                        "yahoo = top companies of every Yahoo industry")
     u.add_argument("--out", help="output CSV (default: the market's universe file)")
     u.add_argument("--per-industry", type=int, default=25)
     u.set_defaults(func=cmd_universe)

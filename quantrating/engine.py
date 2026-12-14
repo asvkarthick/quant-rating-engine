@@ -9,8 +9,10 @@ from datetime import datetime
 import pandas as pd
 
 from . import config as C
-from .data import (fetch_market, load_fundamentals, load_snapshot, load_universe, log,
-                   save_snapshot, synthetic_market, synthetic_record, close_series, fnum)
+from .data import (fetch_etfs, fetch_market, load_etf_universe, load_fundamentals,
+                   load_snapshot, load_universe, log, save_snapshot, synthetic_etf_market,
+                   synthetic_market, synthetic_record, close_series, fnum)
+from . import etf as ETF
 from .metrics import build_metric_table, sector_for
 from .scoring import grade_rank, score_universe
 
@@ -84,7 +86,7 @@ HISTORY_COLS = ["quant_score", "quant_rating"] + [f + "_grade" for f in C.FACTOR
 
 def run_nightly(market, offline=False, as_of=None, universe_path=None, limit=None,
                 max_age_days=1.0, light=False, out_root=None, history_root=None,
-                min_coverage=0.6):
+                min_coverage=0.6, etfs=True):
     mk = C.MARKETS[market]
     out_root = out_root or OUT_ROOT
     history_root = history_root or HISTORY_ROOT
@@ -122,7 +124,64 @@ def run_nightly(market, offline=False, as_of=None, universe_path=None, limit=Non
     res[HISTORY_COLS].to_csv(os.path.join(hd, f"{as_of}.csv"))
     counts = res["quant_rating"].value_counts().to_dict()
     log(f"[{market}] {as_of}: rated {int(res['eligible'].sum())}/{len(res)} -> {counts}")
+    if etfs:                                                   # NEW: ETF ratings
+        run_etfs(market, res, as_of, offline=offline, max_age_days=max_age_days,
+                 out_root=out_root, history_root=history_root, stock_universe=uni)
     return res
+
+
+def run_etfs(market, stock_res, as_of, offline=False, max_age_days=1.0, out_root=None,
+             history_root=None, stock_universe=None):
+    """NEW: rate the market's ETF list. Holdings are scored with today's stock ratings
+    (and the latest ratings of the other market, e.g. MON100.NS holds Nasdaq-100 stocks)."""
+    mk = C.MARKETS[market]
+    out_root = out_root or OUT_ROOT
+    history_root = history_root or HISTORY_ROOT
+    etf_list = load_etf_universe(market)
+    if etf_list.empty:
+        return None
+    if offline:
+        raw = synthetic_etf_market(etf_list, mk["benchmark"], stock_universe, as_of=as_of)
+    else:
+        raw = fetch_etfs(list(etf_list.index), mk["benchmark"], max_age_days=max_age_days)
+    stock_results = ETF.load_stock_results(out_root)
+    stock_results[market] = stock_res
+    out = ETF.rate_etfs(market, raw, stock_results)
+    if out is None:
+        log(f"[{market}] no ETF data")
+        return None
+    res, mt, pct, holdings = out
+    ETF.save_etf_outputs(market, as_of, res, mt, pct, holdings, out_root, history_root)
+    log(f"[{market}] ETFs: rated {int(res['quant_score'].notna().sum())}/{len(res)} -> "
+        f"{res['quant_rating'].value_counts().to_dict()}")
+    return res
+
+
+def rate_etf_list(market, targets, offline=False, max_age_days=1.0):
+    """NEW: on-demand ETF rating (rates the whole ETF list, returns all rows)."""
+    mk = C.MARKETS[market]
+    etf_list = load_etf_universe(market)
+    for t in targets:                                   # allow ETFs that are not in the list
+        if t not in etf_list.index:
+            etf_list.loc[t] = [t, "Custom", "yahoo"]
+    stock_results = ETF.load_stock_results(OUT_ROOT)
+    if offline:
+        if market not in stock_results:
+            res, *_ = rate_market(market, ["AAPL"] if market == "us" else ["RELIANCE.NS"],
+                                  scope="market", offline=True)
+            stock_results[market] = res
+        uni = load_universe(market)
+        raw = synthetic_etf_market(etf_list, mk["benchmark"], uni)
+        source = "synthetic (offline)"
+    else:
+        raw = fetch_etfs(list(etf_list.index), mk["benchmark"], max_age_days=max_age_days)
+        source = "Yahoo Finance via yfinance"
+        if market not in stock_results:
+            log(f"[{market}] no stock ratings in outputs/ - run `nightly --market {market}` "
+                "first to grade ETF holdings")
+    mt, holdings = ETF.build_etf_table(raw, mk["benchmark"], etf_list, stock_results)
+    res, pct = ETF.score_etfs(mt)
+    return res, mt, pct, holdings, source
 
 
 # ---------------------------------------------------------------------------
@@ -197,8 +256,9 @@ METRIC_KIND = {m: ("x" if f == "value" else "pct") for f, ms in C.FACTORS.items(
 METRIC_KIND["eps_up_down_30d"] = "num"
 
 
-def write_report(results, path, cmp_=None, stats=None):
-    """results: list of (market, res, mt, pct, targets, source)."""
+def write_report(results, path, cmp_=None, stats=None, etf_results=None):
+    """results: list of (market, res, mt, pct, targets, source).
+    etf_results (NEW): list of (market, res, mt, pct, targets, source, holdings)."""
     e = html.escape
 
     def chip(g):
@@ -237,6 +297,24 @@ def write_report(results, path, cmp_=None, stats=None):
             f"<th>Rating</th><th>Score</th>"
             + "".join(f"<th>{f.title()}</th>" for f in C.FACTOR_NAMES)
             + f"<th>Capped by</th></tr>{''.join(rows)}</table>{''.join(details)}")
+    for market, res, mt, pct, targets, source, holdings in (etf_results or []):   # NEW
+        rows = []
+        for tk in targets:
+            r, h = res.loc[tk], holdings.get(tk, {})
+            top = ", ".join(f"{x[0]} {x[1]:.1%} ({x[3] or 'NR'})" for x in h.get("top", [])[:10])
+            rows.append(
+                f"<tr><td><b>{e(tk)}</b><br><small>{e(str(r['name']))}</small></td>"
+                f"<td>{e(str(r['category']))}</td><td><span class='r' style='background:"
+                f"{RATING_COLOR.get(r['quant_rating'], '#888')}'>{e(r['quant_rating'])}</span></td>"
+                f"<td>{_fmt(r['quant_score'], 'num')}</td><td>{_fmt(r['expense_ratio'], 'pct')}</td>"
+                + "".join(f"<td>{chip(r[f + '_grade'])}</td>" for f in C.ETF_FACTOR_NAMES)
+                + f"<td><small>{_fmt(r['holdings_score'], 'num')} · {h.get('coverage', 0):.0%} rated"
+                  f"<br>{e(top)}</small></td></tr>")
+        body.append(f"<h2>ETFs – {e(C.MARKETS[market]['name'])}</h2><p><small>data: {e(source)} · "
+                    f"{len(res)} ETFs compared</small></p><table><tr><th>ETF</th><th>Category</th>"
+                    f"<th>Rating</th><th>Score</th><th>Expense</th>"
+                    + "".join(f"<th>{f.title()}</th>" for f in C.ETF_FACTOR_NAMES)
+                    + f"<th>Holdings quant</th></tr>{''.join(rows)}</table>")
     if cmp_ is not None and not cmp_.empty:
         crow = "".join(
             f"<tr><td><b>{e(tk)}</b></td><td>{e(str(c['sa_rating']))}</td>"

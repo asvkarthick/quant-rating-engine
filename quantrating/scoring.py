@@ -80,8 +80,10 @@ def blended_percentile(df, col, sign, sector_weight=None):
 
 def score_universe(mt, weights=None, sector_weight=None, require_analysts=True):
     weights = weights or C.WEIGHTS
-    out = mt[["name", "sector", "industry", "market_cap", "price", "currency",
-              "n_analysts", "vol_1y"]].copy()
+    cols = ["name", "sector", "industry", "market_cap", "price", "currency", "n_analysts", "vol_1y"]
+    if "indices" in mt.columns:                       # NEW: carry index tags into the results
+        cols.insert(2, "indices")
+    out = mt[cols].copy()
     pct = pd.DataFrame(index=mt.index)
     for factor, metrics in C.FACTORS.items():
         cols = list(metrics)

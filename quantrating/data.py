@@ -39,12 +39,52 @@ def fnum(x):
 # ---------------------------------------------------------------------------
 # Universes
 # ---------------------------------------------------------------------------
-def load_universe(market, path=None):
-    """DataFrame indexed by ticker with columns name, sector (canonical)."""
-    path = path or C.MARKETS[market]["universe"]
+def _read_universe_file(market, path):
     df = pd.read_csv(path)
     df["ticker"] = [C.normalize_ticker(t, market) for t in df["ticker"]]
     df["sector"] = df["sector"].map(lambda s: C.NSE_INDUSTRY_MAP.get(s, s))
+    return df.drop_duplicates("ticker").set_index("ticker")[["name", "sector"]]
+
+
+def load_universe(market, path=None):
+    """DataFrame indexed by ticker with columns name, sector (canonical), indices.
+
+    CHANGED: without `path`, the market universe is the UNION of all index files in
+    MARKETS[market]["universes"] (US: S&P 500 + Nasdaq-100).  The `indices` column
+    lists every index a stock belongs to, e.g. "SP500;NDX100".
+    """
+    if path:
+        df = _read_universe_file(market, path)
+        df["indices"] = "CUSTOM"
+        return df
+    files = C.MARKETS[market].get("universes") or {"CUSTOM": C.MARKETS[market]["universe"]}
+    frames, tags = [], {}
+    for tag, fp in files.items():
+        if not os.path.exists(fp):
+            log(f"  universe file missing: {fp}")
+            continue
+        d = _read_universe_file(market, fp)
+        frames.append(d)
+        for t in d.index:
+            tags.setdefault(t, []).append(tag)
+    df = pd.concat(frames)
+    df = df[~df.index.duplicated(keep="first")]
+    df["indices"] = [";".join(tags[t]) for t in df.index]
+    return df
+
+
+def index_members(universe, tag):
+    """NEW: tickers of `universe` that belong to index `tag` (e.g. "NDX100")."""
+    return [t for t, ix in universe["indices"].items() if tag in str(ix).split(";")]
+
+
+def load_etf_universe(market):
+    """NEW: ETF list for a market: ticker, name, category, holdings (rule)."""
+    path = C.MARKETS[market].get("etf_universe")
+    if not path or not os.path.exists(path):
+        return pd.DataFrame(columns=["name", "category", "holdings"])
+    df = pd.read_csv(path)
+    df["ticker"] = [C.normalize_ticker(t, market) for t in df["ticker"]]
     return df.drop_duplicates("ticker").set_index("ticker")
 
 
@@ -63,7 +103,24 @@ def build_universe(market, source="index", out=None, per_industry=25):
     """
     out = out or C.MARKETS[market]["universe"]
     rows = []
-    if source == "index":
+    if source == "ndx100":
+        # NEW: Nasdaq-100 members from Wikipedia (needs lxml).  Sectors are taken from
+        # the S&P 500 file when the stock is in it, otherwise mapped from ICB industry.
+        out = out if out != C.MARKETS["us"]["universe"] else C.MARKETS["us"]["universes"]["NDX100"]
+        tables = pd.read_html(io.StringIO(_download_text(C.MARKETS["us"]["index_urls"]["NDX100"])))
+        tbl = next(t for t in tables if "Ticker" in t.columns and len(t) > 80)
+        sp = _read_universe_file("us", C.MARKETS["us"]["universes"]["SP500"])
+        icb = {"Technology": "Information Technology", "Telecommunications": "Communication Services",
+               "Health Care": "Health Care", "Consumer Discretionary": "Consumer Discretionary",
+               "Consumer Staples": "Consumer Staples", "Industrials": "Industrials",
+               "Utilities": "Utilities", "Energy": "Energy", "Basic Materials": "Materials",
+               "Real Estate": "Real Estate", "Financials": "Financials"}
+        ind_col = next((c for c in tbl.columns if str(c).startswith("ICB Industry")), None)
+        for _, r in tbl.iterrows():
+            t = str(r["Ticker"]).strip().replace(".", "-")
+            sector = sp.at[t, "sector"] if t in sp.index else icb.get(str(r.get(ind_col, "")), "Information Technology")
+            rows.append((t, str(r["Company"]).strip(), sector))
+    elif source == "index":
         text = _download_text(C.MARKETS[market]["universe_url"])
         rd = csv.DictReader(io.StringIO(text))
         for r in rd:
@@ -260,6 +317,64 @@ def fetch_market(tickers, benchmark, max_age_days=1.0, light=False, workers=4):
     return raw
 
 
+def fetch_etf_fundamentals(ticker):
+    """NEW: ETF info, expense ratio and top holdings via yfinance."""
+    import yfinance as yf
+    t = yf.Ticker(ticker)
+    info = t.info or {}
+    rec = {"ticker": ticker, "fetched": datetime.now().isoformat(timespec="seconds"),
+           "info": {k: info.get(k) for k in C.ETF_INFO_KEYS}, "holdings": {}, "expense": None}
+    try:
+        fd = t.funds_data
+        th = fd.top_holdings                      # index = symbol, column "Holding Percent"
+        if th is not None and len(th):
+            col = [c for c in th.columns if "percent" in str(c).lower()]
+            rec["holdings"] = {str(s): fnum(v) for s, v in th[col[0] if col else th.columns[-1]].items()}
+        ops = fd.fund_operations                  # rows like "Annual Report Expense Ratio"
+        if ops is not None and len(ops):
+            for idx in ops.index:
+                if "expense" in str(idx).lower():
+                    rec["expense"] = fnum(ops.loc[idx].iloc[0])
+                    break
+    except Exception as e:  # noqa: BLE001
+        log(f"  {ticker}: funds_data unavailable ({str(e)[:60]})")
+    return rec
+
+
+def fetch_etfs(tickers, benchmark, max_age_days=1.0, workers=4):
+    """NEW: raw records for ETFs (+ benchmark prices), cached like stock fundamentals."""
+    tickers = list(dict.fromkeys(tickers))
+    prices = load_prices(tickers + [benchmark])
+    raw = {}
+
+    def one(tk):
+        path = _cache_path("ETF_" + tk)
+        if os.path.exists(path) and (time.time() - os.path.getmtime(path)) < max_age_days * 86400:
+            with open(path) as f:
+                return tk, json.load(f)
+        for attempt in range(3):
+            try:
+                rec = fetch_etf_fundamentals(tk)
+                with open(path, "w") as f:
+                    json.dump(rec, f)
+                return tk, rec
+            except Exception as e:  # noqa: BLE001
+                log(f"  {tk}: attempt {attempt + 1} failed ({str(e)[:80]})")
+                time.sleep(5 * (attempt + 1))
+        return tk, None
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        for tk, rec in ex.map(one, tickers):
+            if rec and tk in prices:
+                rec = dict(rec)
+                rec["close"] = series_to_json(prices[tk])
+                raw[tk] = rec
+    if benchmark in prices:
+        raw[benchmark] = {"ticker": benchmark, "info": {"quoteType": "INDEX"},
+                          "close": series_to_json(prices[benchmark])}
+    return raw
+
+
 # ---------------------------------------------------------------------------
 # Snapshots
 # ---------------------------------------------------------------------------
@@ -321,6 +436,28 @@ def synthetic_record(ticker, sector="Information Technology", n_days=C.TD + 80, 
         "revenue_annual": [rev, rev / (1 + g), rev / (1 + g) ** 2, rev / (1 + g) ** 3],
         "ebitda_annual": [rev * (margin + 0.08), rev / (1 + g) * (margin + 0.06)],
     }
+
+
+def synthetic_etf_market(etfs, benchmark, stock_universe=None, as_of=None):
+    """NEW: synthetic ETF records (offline mode / tests)."""
+    raw = {}
+    for tk, row in etfs.iterrows():
+        base = synthetic_record(tk, "ETF", seed_day=as_of)
+        r = np.random.default_rng(zlib.crc32(("etf" + tk).encode()))
+        holdings = {}
+        if row["holdings"] == "yahoo" and stock_universe is not None and len(stock_universe):
+            picks = r.choice(list(stock_universe.index), size=min(10, len(stock_universe)), replace=False)
+            w = r.dirichlet(np.ones(len(picks))) * r.uniform(0.4, 0.8)
+            holdings = {str(p): float(x) for p, x in zip(picks, w)}
+        raw[tk] = {"ticker": tk, "fetched": "synthetic", "close": base["close"], "holdings": holdings,
+                   "expense": float(r.uniform(0.0003, 0.0075)),
+                   "info": {"shortName": row["name"], "quoteType": "ETF", "category": row["category"],
+                            "totalAssets": float(10 ** r.uniform(8.5, 11.8)),
+                            "yield": float(r.uniform(0, 0.05)), "beta3Year": float(r.uniform(0.6, 1.5)),
+                            "averageVolume": float(10 ** r.uniform(5, 7.5))}}
+    raw[benchmark] = synthetic_record(benchmark, "Index", seed_day=as_of)
+    raw[benchmark]["info"]["quoteType"] = "INDEX"
+    return raw
 
 
 def synthetic_market(universe, benchmark, as_of=None):

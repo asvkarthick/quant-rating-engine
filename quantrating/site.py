@@ -71,6 +71,7 @@ def market_payload(market, out_root=None, history_root=None, days=365):
             p_rating = prev.at[tk, "quant_rating"] if isinstance(prev.at[tk, "quant_rating"], str) else None
         rows.append({
             "t": tk, "n": str(r["name"]), "s": str(r["sector"]),
+            "x": str(r["indices"]) if "indices" in r and isinstance(r["indices"], str) else "",  # NEW
             "i": "" if pd.isna(r.get("industry")) else str(r.get("industry")),
             "px": _num(r["price"], 2), "mc": _num(r["market_cap"], 0),
             "sc": _num(r["quant_score"], 2), "r": rating,
@@ -96,10 +97,59 @@ def market_payload(market, out_root=None, history_root=None, days=365):
             "rows": rows, "hist": {"dates": dates, "scores": scores}}
 
 
+def etf_payload(market, out_root=None, history_root=None, days=365):
+    """NEW: ETF ratings payload for data/<market>_etf.js."""
+    od = os.path.join(out_root or OUT_ROOT, market)
+    if not os.path.exists(os.path.join(od, "etf_ratings.csv")):
+        return None
+    res = pd.read_csv(os.path.join(od, "etf_ratings.csv"), index_col=0)
+    mt = pd.read_csv(os.path.join(od, "etf_metrics.csv"), index_col=0)
+    pct = pd.read_csv(os.path.join(od, "etf_percentiles.csv"), index_col=0)
+    with open(os.path.join(od, "etf_holdings.json")) as f:
+        holdings = json.load(f)
+    with open(os.path.join(od, "meta.json")) as f:
+        meta = json.load(f)
+    hist = load_history(market + "_etf", days, history_root)
+    dates = sorted(hist)
+    prev_date = next((d for d in reversed(dates) if d < meta["as_of"]), None)
+    prev = hist.get(prev_date) if prev_date else None
+    rows = []
+    for tk, r in res.iterrows():
+        rating = r["quant_rating"] if isinstance(r["quant_rating"], str) else "Not Rated"
+        h = holdings.get(tk, {})
+        p_score = p_rating = None
+        if prev is not None and tk in prev.index:
+            p_score = _num(prev.at[tk, "quant_score"], 2)
+            p_rating = prev.at[tk, "quant_rating"] if isinstance(prev.at[tk, "quant_rating"], str) else None
+        rows.append({
+            "t": tk, "n": str(r["name"]), "c": str(r["category"]),
+            "px": _num(r["price"], 2), "aum": _num(r["aum"], 0),
+            "er": _num(r["expense_ratio"], 5), "dy": _num(r["div_yield"], 4),
+            "sc": _num(r["quant_score"], 2), "r": rating,
+            "g": [str(r[f + "_grade"]) if isinstance(r[f + "_grade"], str) else "NA"
+                  for f in C.ETF_FACTOR_NAMES],
+            "fp": [_num(r[f], 1) for f in C.ETF_FACTOR_NAMES],
+            "hs": _num(h.get("score"), 2), "hc": _num(h.get("coverage"), 3),
+            "hn": h.get("n", 0), "hr": h.get("rule", ""), "h": h.get("top", []),
+            "ps": p_score, "pr": p_rating,
+            "d": days_at_rating(tk, rating, hist, dates) if dates else 0,
+            "m": [_num(mt.at[tk, m]) if tk in mt.index else None for m in C.ETF_METRICS],
+            "mp": [_num(pct.at[tk, m], 0) if tk in pct.index else None for m in C.ETF_METRICS],
+        })
+    scores = {tk: [(_num(hist[d].at[tk, "quant_score"], 2) if tk in hist[d].index else None)
+                   for d in dates] for tk in res.index}
+    mk = C.MARKETS[market]
+    meta.update({"name": mk["name"], "benchmark": mk["benchmark_name"], "currency": mk["currency"],
+                 "prev_date": prev_date, "kind": "etf"})
+    return {"meta": meta, "factors": C.ETF_FACTOR_NAMES, "metrics": C.ETF_METRICS,
+            "metric_factor": [f for f, ms in C.ETF_FACTORS.items() for _ in ms],
+            "rows": rows, "hist": {"dates": dates, "scores": scores}}
+
+
 def build_site(out_dir="site", markets=("us", "in"), days=365, out_root=None,
                history_root=None, base_url=""):
     os.makedirs(os.path.join(out_dir, "data"), exist_ok=True)
-    built = []
+    built, built_etf = [], []
     for m in markets:
         payload = market_payload(m, out_root, history_root, days)
         if payload is None:
@@ -111,11 +161,20 @@ def build_site(out_dir="site", markets=("us", "in"), days=365, out_root=None,
             f.write(";\n")
         built.append(m)
         log(f"[site] {m}: {len(payload['rows'])} stocks, {len(payload['hist']['dates'])} history day(s)")
+        ep = etf_payload(m, out_root, history_root, days)                  # NEW
+        if ep is not None:
+            with open(os.path.join(out_dir, "data", f"{m}_etf.js"), "w") as f:
+                f.write("window.QR=window.QR||{};window.QR[%s]=" % json.dumps(m + "_etf"))
+                json.dump(ep, f, separators=(",", ":"))
+                f.write(";\n")
+            built_etf.append(m)
+            log(f"[site] {m}: {len(ep['rows'])} ETFs")
     for name in os.listdir(ASSETS):
         shutil.copy(os.path.join(ASSETS, name), os.path.join(out_dir, name))
     with open(os.path.join(out_dir, "data", "markets.js"), "w") as f:
-        f.write("window.QR_MARKETS=%s;window.QR_BUILT=%s;\n"
-                % (json.dumps(built), json.dumps(datetime.now().strftime("%Y-%m-%d %H:%M"))))
+        f.write("window.QR_MARKETS=%s;window.QR_ETF=%s;window.QR_INDEX_NAMES=%s;window.QR_BUILT=%s;\n"
+                % (json.dumps(built), json.dumps(built_etf), json.dumps(C.INDEX_NAMES),
+                   json.dumps(datetime.now().strftime("%Y-%m-%d %H:%M"))))
     open(os.path.join(out_dir, ".nojekyll"), "w").close()
     log(f"[site] written to {out_dir}/ (open index.html)")
     return built

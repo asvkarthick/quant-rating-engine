@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quant Ratings – US &amp; India</title>
-<meta name="description" content="Daily Seeking Alpha-style quant ratings for S&P 500 and Nifty stocks: Value, Growth, Profitability, Momentum and EPS Revisions grades.">
+<meta name="description" content="Daily Seeking Alpha-style quant ratings for S&P 500, Nasdaq-100 and Nifty stocks plus popular ETFs (QQQ, VOO, SMH…).">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -25,6 +25,10 @@
     <div class="dist" id="dist"></div>
   </section>
 
+  <div class="kinds" id="kinds">
+    <button data-k="stocks" class="on">Stocks</button><button data-k="etfs">ETFs</button>
+  </div>
+
   <div class="tabs" id="tabs">
     <button data-tab="all" class="on">All stocks</button>
     <button data-tab="top">Top rated</button>
@@ -33,6 +37,7 @@
 
   <section class="filters">
     <input id="q" type="search" placeholder="Search ticker or company…" autocomplete="off">
+    <select id="index" title="Index membership"><option value="">All indices</option></select>
     <select id="sector"><option value="">All sectors</option></select>
     <select id="rating">
       <option value="">All ratings</option><option>Strong Buy</option><option>Buy</option>
@@ -43,15 +48,7 @@
 
   <div class="tablewrap">
     <table id="tbl">
-      <thead><tr>
-        <th data-k="t">Stock</th><th data-k="s" class="hide-sm">Sector</th>
-        <th data-k="px" class="num hide-sm">Price</th><th data-k="sc" class="num">Score</th>
-        <th data-k="r">Rating</th><th data-k="dlt" class="num hide-sm">Δ 1d</th>
-        <th data-k="d" class="num hide-sm">Days</th>
-        <th data-k="g0" class="gh" title="Value">Val</th><th data-k="g1" class="gh" title="Growth">Gro</th>
-        <th data-k="g2" class="gh" title="Profitability">Pro</th><th data-k="g3" class="gh" title="Momentum">Mom</th>
-        <th data-k="g4" class="gh" title="EPS Revisions">Rev</th>
-      </tr></thead>
+      <thead><tr id="thead"></tr></thead>  <!-- CHANGED: columns are built by app.js (stocks vs ETFs) -->
       <tbody></tbody>
     </table>
   </div>

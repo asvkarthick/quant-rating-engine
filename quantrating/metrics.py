@@ -148,7 +148,10 @@ def build_metric_table(raw, benchmark, universe=None):
         name = info.get("shortName") or info.get("longName") or tk
         if universe is not None and tk in universe.index:
             name = universe.at[tk, "name"]
-        row = {"ticker": tk, "name": name, "sector": sector_for(rec, universe),
+        indices = ""                                             # NEW: index membership tags
+        if universe is not None and tk in universe.index and "indices" in universe.columns:
+            indices = universe.at[tk, "indices"]
+        row = {"ticker": tk, "name": name, "sector": sector_for(rec, universe), "indices": indices,
                "industry": info.get("industry") or "",
                "quote_type": info.get("quoteType") or "",
                "market_cap": fnum(info.get("marketCap")), "price": float(close.iloc[-1]),
