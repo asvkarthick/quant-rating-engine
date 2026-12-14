@@ -34,17 +34,6 @@ python -m http.server -d site 8000                       # http://localhost:8000
 
 With no network, add `--offline` to `rate` or `nightly` to use synthetic data. A demo site built that way is in `examples/demo-site/index.html`. Delete `history/` and `outputs/` before a real run so demo data is never published.
 
-## Publish on GitHub Pages (summary)
-
-1. Create a **public** repo `quant-rating-engine` and push this folder to `main`.
-2. Go to **Settings → Pages → Source: GitHub Actions**.
-3. Go to **Settings → Actions → General → Workflow permissions: Read and write**.
-4. Under **Actions → Nightly quant ratings → Run workflow**, tick *offline* for a quick test deploy.
-5. Run it again without *offline* for live data. After that it runs every weekday at 02:17 UTC.
-6. Optionally, run **Actions → Refresh universes** to switch to the official Nifty 500 list.
-
-The site will be at `https://<user>.github.io/quant-rating-engine/`.
-
 ## Commands
 
 | Command | Purpose |
@@ -53,17 +42,6 @@ The site will be at `https://<user>.github.io/quant-rating-engine/`.
 | `python -m quantrating nightly --market us in [--max-age 3] [--offline]` | Rate whole universes and append to `history/` |
 | `python -m quantrating site --out site [--days 365]` | Build the static website |
 | `python -m quantrating universe --market us\|in [--source index\|yahoo]` | Refresh the S&P 500 or Nifty 500 list, or build a broad list from Yahoo industries |
-
-## Layout
-
-```
-quantrating/     package: config, data, metrics, scoring, engine, site, cli, site_assets/
-universes/       us_sp500.csv (503), in_nifty.csv (138; refresh to the Nifty 500)
-history/         daily ratings, committed by the nightly workflow
-outputs/         latest full results, committed by the nightly workflow
-.github/workflows/nightly.yml, refresh-universe.yml
-tests/, data/, docs/, examples/
-```
 
 Tuning constants (weights, sector/market blend, grade cut-offs, cap rules) are at the top of `quantrating/config.py`.
 
