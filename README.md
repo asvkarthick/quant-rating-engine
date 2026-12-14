@@ -9,7 +9,6 @@ Each stock is graded **A+ to F** on Value, Growth, Profitability, Momentum and E
 
 A GitHub Actions workflow rates both markets every weekday night and publishes a static website on **GitHub Pages**.
 
-> Full documentation is in [`docs/quant-rating-engine-v2.html`](docs/quant-rating-engine-v2.html): the algorithm, the CLI, and GitHub Pages hosting step by step.
 > This is an educational project, not investment advice.
 
 ## Quick start
