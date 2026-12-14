@@ -143,7 +143,15 @@ INFO_KEYS = [
     "earningsQuarterlyGrowth", "grossMargins", "ebitdaMargins", "operatingMargins",
     "profitMargins", "returnOnEquity", "returnOnAssets", "beta",
     "numberOfAnalystOpinions", "recommendationMean", "dividendYield",
+    # NEW v2.2: fields for the key-statistics table on the website
+    "fiftyTwoWeekHigh", "fiftyTwoWeekLow", "dividendRate", "trailingAnnualDividendRate",
+    "exDividendDate", "payoutRatio", "fiveYearAvgDividendYield", "lastDividendValue",
+    "lastDividendDate", "trailingEps", "forwardEps", "averageVolume", "sharesOutstanding",
+    "targetMeanPrice", "targetHighPrice", "targetLowPrice", "recommendationKey",
+    "earningsTimestamp", "earningsTimestampStart", "regularMarketPreviousClose", "exchange",
 ]
+# NEW v2.2: bump when INFO_KEYS / ETF_INFO_KEYS change, so cached files are re-downloaded.
+CACHE_SCHEMA = 2
 
 
 # NEW: friendly names for index tags shown on the website and in the CLI.
@@ -171,7 +179,10 @@ ETF_MIN_FACTORS = 3
 ETF_MIN_HOLDINGS_COVERAGE = 0.30   # need >= 30% of the fund's weight rated to grade "holdings"
 ETF_INFO_KEYS = ["shortName", "longName", "quoteType", "category", "fundFamily", "totalAssets",
                  "netExpenseRatio", "annualReportExpenseRatio", "yield", "dividendYield",
-                 "trailingAnnualDividendYield", "beta3Year", "averageVolume", "currency"]
+                 "trailingAnnualDividendYield", "beta3Year", "averageVolume", "currency",
+                 # NEW v2.2: key statistics
+                 "fiftyTwoWeekHigh", "fiftyTwoWeekLow", "fundInceptionDate", "navPrice",
+                 "trailingAnnualDividendRate", "exchange", "legalType"]
 
 
 def market_of(ticker):

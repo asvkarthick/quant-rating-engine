@@ -227,11 +227,14 @@
       '<div class="d-score"><span class="big">' + (r.sc == null ? "–" : r.sc.toFixed(2)) + "</span>" + badge(r.r) + prev +
       (r.d ? ' <span class="sub">· ' + r.d + " day(s) at this rating</span>" : "") + "</div>" +
       (r.cap ? '<div class="capnote">Held at Hold by the weakest-link rule: <b>' + esc(r.cap) + "</b>.</div>" : "") +
+      '<div id="pchart" class="pchart"><p class="sub">Loading price chart…</p></div>' +      /* NEW v2.2 */
       '<div class="fgrid">' + fcards + "</div>" +
+      '<div id="kstats"></div>' +                                                               /* NEW v2.2 */
       "<h3>Score history</h3>" + sparkline(d.hist.dates, d.hist.scores[r.t] || []) +
       "<h3>Metrics</h3><p class=\"sub\">Percentile = 75% vs. sector peers + 25% vs. the whole market (100 = best).</p>" +
       '<table class="mt"><tr><th>Metric</th><th>Value</th><th>Percentile</th></tr>' + mrows + "</table>";
     showDrawer(t);
+    loadChart(S.market, t);                                                                     /* NEW v2.2 */
   }
 
   function showDrawer(t) {                                             /* NEW (shared) */
@@ -268,7 +271,9 @@
       " · expense " + (r.er == null ? "–" : (r.er * 100).toFixed(2) + "%") + " · yield " + (r.dy == null ? "–" : (r.dy * 100).toFixed(2) + "%") + "</div></div>" +
       '<div class="d-score"><span class="big">' + (r.sc == null ? "–" : r.sc.toFixed(2)) + "</span>" + badge(r.r) +
       (r.ps == null ? "" : ' <span class="sub">prev ' + r.ps.toFixed(2) + "</span>") + "</div>" +
+      '<div id="pchart" class="pchart"><p class="sub">Loading price chart…</p></div>' +      /* NEW v2.2 */
       '<div class="fgrid" style="grid-template-columns:repeat(6,1fr)">' + fcards + "</div>" +
+      '<div id="kstats"></div>' +                                                               /* NEW v2.2 */
       "<h3>Holdings quant</h3><p class=\"sub\">Weighted average Quant Score of the holdings: <b>" + (r.hs == null ? "–" : r.hs.toFixed(2)) +
       "</b> · " + (r.hc == null ? 0 : Math.round(r.hc * 100)) + "% of weight rated · " + r.hn + " holdings (" + esc(rule) + "). Click a holding to open its rating.</p>" +
       (hrows ? '<table class="ht"><tr><th>Holding</th><th>Weight</th><th>Score</th><th>Rating</th></tr>' + hrows + "</table>" : "") +
@@ -284,6 +289,7 @@
       };
     });
     showDrawer(r.t);
+    loadChart(S.market, r.t);                                                                   /* NEW v2.2 */
   }
   function closeDrawerOnly() { $("drawer").classList.remove("open"); $("shade").classList.remove("open"); }
   function closeDetail() {
@@ -298,6 +304,151 @@
     var h = location.hash.replace("#", "").split("/")[0].split("-");
     return {m: h[0], kind: h[1] === "etf" ? "etfs" : "stocks"};
   }
+
+  /* ---------- NEW v2.2: price chart + key statistics ---------- */
+  var RANGES = ["1D", "5D", "1M", "6M", "YTD", "1Y", "5Y", "All"];
+  var CH = {p: null, range: "1D"};
+  var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function safeName(t) { return t.replace(/[^A-Za-z0-9.\-]/g, "_"); }      /* = charts.safe_name() */
+  function fmtD(s) { var p = s.split("-"); return MON[+p[1] - 1] + " " + (+p[2] || "") + (p[0] ? ", " + p[0] : ""); }
+  function hhmm(m) { return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + (m % 60)).slice(-2); }
+
+  function loadChart(m, t) {
+    window.QR_CHART = window.QR_CHART || {};
+    var done = function () {
+      if ($("pchart") && $("detail").dataset.t === t) {
+        CH.p = window.QR_CHART[t] || null;
+        if (!CH.p) { $("pchart").innerHTML = '<p class="sub">No price chart for this ticker yet (built by the nightly job).</p>'; return; }
+        CH.range = (CH.p.intraday && CH.p.intraday.days.length) ? "1D" : "1Y";
+        drawChart(); drawStats();
+      }
+    };
+    $("detail").dataset.t = t;
+    if (window.QR_CHART[t]) return done();
+    var s = document.createElement("script");
+    s.src = "data/charts/" + m + "/" + encodeURIComponent(safeName(t)) + ".js?v=" + encodeURIComponent(window.QR_BUILT || "");
+    s.onload = done; s.onerror = done;
+    document.body.appendChild(s);
+  }
+
+  function decodeDaily(e) {                      /* {s, g:[day gaps], c:[closes]} -> dates[], closes[] */
+    var d = new Date(e.s + "T00:00:00Z"), dates = [];
+    e.g.forEach(function (g) { d = new Date(d.getTime() + g * 864e5); dates.push(d.toISOString().slice(0, 10)); });
+    return {d: dates, c: e.c};
+  }
+
+  function series(p, range) {
+    var cur = p.cur === "INR" ? "₹" : "$";
+    if (range === "1D" || range === "5D") {
+      var days = p.intraday.days.slice(range === "1D" ? -1 : -5), x = [], y = [], lab = [];
+      days.forEach(function (day) {
+        day.m.forEach(function (m, i) { y.push(day.c[i]); lab.push((range === "5D" ? fmtD(day.d).replace(/, \d+$/, "") + " " : "") + hhmm(m)); });
+      });
+      return {y: y, lab: lab, base: days[0].pc, baseLbl: "Prev close", cur: cur,
+              last: range === "1D" ? fmtD(days[0].d) + " " + hhmm(days[0].m[days[0].m.length - 1]) : lab[lab.length - 1]};
+    }
+    if (range === "All") {
+      return {y: p.monthly.c, lab: p.monthly.d.map(function (s) { return fmtD(s + "-").replace(" ,", ""); }),
+              base: p.monthly.c[0], baseLbl: "Start", cur: cur, last: fmtD(p.monthly.d[p.monthly.d.length - 1] + "-").replace(" ,", "")};
+    }
+    var dd = decodeDaily(p.daily), n = dd.d.length, last = new Date(dd.d[n - 1] + "T00:00:00Z"), start = 0;
+    var back = {"1M": 31, "6M": 183, "1Y": 366, "5Y": 99999}[range];
+    if (range === "YTD") { var yr = dd.d[n - 1].slice(0, 4); while (start < n && dd.d[start].slice(0, 4) < yr) start++; }
+    else { var lim = new Date(last.getTime() - back * 864e5).toISOString().slice(0, 10); while (start < n && dd.d[start] < lim) start++; }
+    var base = start > 0 ? dd.c[start - 1] : dd.c[0];
+    return {y: dd.c.slice(start), lab: dd.d.slice(start).map(fmtD), base: base,
+            baseLbl: range === "YTD" ? "Prev year close" : "Start", cur: cur, last: fmtD(dd.d[n - 1])};
+  }
+
+  function niceStep(span) {
+    var raw = span / 4, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+  }
+
+  function drawChart() {
+    var p = CH.p, box = $("pchart"); if (!p || !box) return;
+    var hasIntra = p.intraday && p.intraday.days.length, hasAll = p.monthly && p.monthly.c.length > 1;
+    var s = series(p, CH.range), n = s.y.length;
+    var W = Math.max(320, box.clientWidth || 580), H = 250, L = 6, R = 64, T = 12, B = 22;
+    var lo = Math.min.apply(null, s.y.concat([s.base])), hi = Math.max.apply(null, s.y.concat([s.base]));
+    var padv = (hi - lo) * 0.06 || hi * 0.01 || 1; lo -= padv; hi += padv;
+    var X = function (i) { return L + (W - L - R) * (n < 2 ? 0 : i / (n - 1)); };
+    var Y = function (v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); };
+    var yb = Y(s.base), lastV = s.y[n - 1], up = lastV >= s.base;
+    var chg = lastV - s.base, pct = s.base ? chg / s.base * 100 : 0;
+    var line = s.y.map(function (v, i) { return (i ? "L" : "M") + X(i).toFixed(1) + "," + Y(v).toFixed(1); }).join("");
+    var area = line + "L" + X(n - 1).toFixed(1) + "," + yb.toFixed(1) + "L" + X(0).toFixed(1) + "," + yb.toFixed(1) + "Z";
+    var step = niceStep(hi - lo), grid = "";
+    for (var g = Math.ceil(lo / step) * step; g <= hi; g += step) {
+      var gy = Y(g), clash = Math.abs(gy - yb) < 15 || Math.abs(gy - Y(lastV)) < 15;   /* keep tags readable */
+      grid += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '" class="cg"/>' +
+              (clash ? "" : '<text x="' + (W - R + 6) + '" y="' + (gy + 4) + '" class="cy">' + fmtNum(g, 2) + "</text>");
+    }
+    var xl = "";
+    [0, 0.25, 0.5, 0.75].forEach(function (f, k) {
+      var i = Math.round(f * (n - 1));
+      xl += '<text x="' + X(i) + '" y="' + (H - 6) + '" class="cx"' + (k === 0 ? ' style="text-anchor:start"' : "") + ">" + esc(s.lab[i] || "") + "</text>";
+    });
+    var btns = RANGES.map(function (rg) {
+      var dis = ((rg === "1D" || rg === "5D") && !hasIntra) || (rg === "All" && !hasAll);
+      return '<button data-rg="' + rg + '"' + (rg === CH.range ? ' class="on"' : "") + (dis ? " disabled" : "") + ">" + rg + "</button>";
+    }).join("");
+    box.innerHTML =
+      '<div class="ch-top"><div><span class="ch-px">' + s.cur + fmtNum(lastV, 2) + '</span> <span class="' + (up ? "up" : "down") + '">' +
+      (chg >= 0 ? "+" : "") + fmtNum(chg, 2) + " (" + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%)</span> <span class=\"sub\">" + CH.range + " · " + esc(s.last) + "</span></div>" +
+      '<div class="ch-rg">' + btns + "</div></div>" +
+      '<svg id="psvg" viewBox="0 0 ' + W + " " + H + '" width="100%" height="' + H + '">' +
+      '<defs><clipPath id="cUp"><rect x="0" y="0" width="' + W + '" height="' + yb + '"/></clipPath>' +
+      '<clipPath id="cDn"><rect x="0" y="' + yb + '" width="' + W + '" height="' + (H - yb) + '"/></clipPath>' +
+      '<linearGradient id="gUp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b8a5a" stop-opacity=".35"/><stop offset="1" stop-color="#0b8a5a" stop-opacity=".04"/></linearGradient>' +
+      '<linearGradient id="gDn" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#d33a2c" stop-opacity=".35"/><stop offset="1" stop-color="#d33a2c" stop-opacity=".04"/></linearGradient></defs>' +
+      grid + xl +
+      '<path d="' + area + '" fill="url(#gUp)" clip-path="url(#cUp)"/><path d="' + area + '" fill="url(#gDn)" clip-path="url(#cDn)"/>' +
+      '<path d="' + line + '" fill="none" stroke="#0b8a5a" stroke-width="1.6" clip-path="url(#cUp)"/>' +
+      '<path d="' + line + '" fill="none" stroke="#d33a2c" stroke-width="1.6" clip-path="url(#cDn)"/>' +
+      '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yb + '" y2="' + yb + '" class="cb"/>' +
+      '<g class="tag"><rect x="' + (W - R + 2) + '" y="' + (yb - 9) + '" width="' + (R - 4) + '" height="18" rx="3" fill="#3d4650"/>' +
+      '<text x="' + (W - R / 2) + '" y="' + (yb + 4) + '">' + fmtNum(s.base, 2) + "</text></g>" +
+      '<circle cx="' + X(n - 1) + '" cy="' + Y(lastV) + '" r="3.5" fill="' + (up ? "#0b8a5a" : "#d33a2c") + '"/>' +
+      '<g class="tag"><rect x="' + (W - R + 2) + '" y="' + (Y(lastV) - 9) + '" width="' + (R - 4) + '" height="18" rx="3" fill="' + (up ? "#0b8a5a" : "#d33a2c") + '"/>' +
+      '<text x="' + (W - R / 2) + '" y="' + (Y(lastV) + 4) + '">' + fmtNum(lastV, 2) + "</text></g>" +
+      '<g id="hov" style="display:none"><line id="hl" y1="' + T + '" y2="' + (H - B) + '" class="ch"/><circle id="hc" r="4"/>' +
+      '<rect id="hb" y="0" height="18" rx="3" fill="#14202b"/><text id="ht" y="13" fill="#fff" font-size="11" text-anchor="middle"></text></g>' +
+      '<rect x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + (H - T - B) + '" fill="transparent" id="hz"/></svg>' +
+      '<div class="ch-foot sub">Dashed line: ' + esc(s.baseLbl) + " " + s.cur + fmtNum(s.base, 2) +
+      (CH.range === "1D" || CH.range === "5D" ? " · 5-minute prices, exchange time" : CH.range === "All" ? " · monthly closes" : " · daily closes") + "</div>";
+    Array.prototype.forEach.call(box.querySelectorAll(".ch-rg button"), function (b) {
+      b.onclick = function () { if (!b.disabled) { CH.range = b.dataset.rg; drawChart(); } };
+    });
+    var svg = $("psvg"), hz = $("hz");
+    function move(ev) {
+      var pt = ev.touches ? ev.touches[0] : ev, rc = svg.getBoundingClientRect();
+      var mx = (pt.clientX - rc.left) * W / rc.width;
+      var i = Math.max(0, Math.min(n - 1, Math.round((mx - L) / (W - L - R) * (n - 1))));
+      var cx = X(i), cy = Y(s.y[i]), txt = s.cur + fmtNum(s.y[i], 2) + "  " + (s.lab[i] || "");
+      $("hov").style.display = ""; $("hl").setAttribute("x1", cx); $("hl").setAttribute("x2", cx);
+      $("hc").setAttribute("cx", cx); $("hc").setAttribute("cy", cy); $("hc").setAttribute("fill", s.y[i] >= s.base ? "#0b8a5a" : "#d33a2c");
+      var tw = txt.length * 6.2 + 14, tx = Math.max(tw / 2, Math.min(W - R - tw / 2, cx));
+      $("hb").setAttribute("x", tx - tw / 2); $("hb").setAttribute("width", tw); $("ht").setAttribute("x", tx); $("ht").textContent = txt;
+    }
+    hz.addEventListener("mousemove", move); hz.addEventListener("touchmove", move, {passive: true});
+    hz.addEventListener("mouseleave", function () { $("hov").style.display = "none"; });
+  }
+
+  function drawStats() {
+    var p = CH.p, box = $("kstats"); if (!p || !box) return;
+    var html = '<h3>Key statistics</h3><div class="kgrid">' + p.stats.map(function (sec) {
+      return '<div class="kcard"><h4>' + esc(sec.h) + '</h4><table class="kt">' + sec.rows.map(function (r) {
+        return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td></tr>"; }).join("") + "</table></div>";
+    }).join("") + "</div>";
+    if (p.divs && p.divs.length) {
+      var cur = p.cur === "INR" ? "₹" : "$";
+      html += '<h4 class="kdh">Recent dividends</h4><table class="kt kdiv"><tr><th>Ex-date</th><th>Amount</th></tr>' +
+        p.divs.slice().reverse().slice(0, 8).map(function (d) { return "<tr><td>" + fmtD(d[0]) + "</td><td>" + cur + fmtNum(d[1], d[1] < 1 ? 4 : 2) + "</td></tr>"; }).join("") + "</table>";
+    }
+    box.innerHTML = html;
+  }
+  window.addEventListener("resize", function () { if ($("drawer").classList.contains("open")) drawChart(); });
 
   /* ---------- wiring ---------- */
   function init() {

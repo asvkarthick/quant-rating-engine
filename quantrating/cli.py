@@ -17,6 +17,7 @@ from .data import build_universe, index_members, load_etf_universe, load_univers
 from .engine import (OUT_ROOT, compare_with_sa, rate_etf_list, rate_market, run_nightly,
                      write_report)
 from .site import build_site
+from .charts import build_charts                                     # NEW v2.2
 
 
 def cmd_rate(a):
@@ -99,6 +100,11 @@ def cmd_site(a):
     build_site(a.out, markets=a.market, days=a.days)
 
 
+def cmd_charts(a):                                                  # NEW v2.2
+    for m in a.market:
+        build_charts(m, a.out, offline=a.offline, limit=a.limit)
+
+
 def cmd_universe(a):
     build_universe(a.market, source=a.source, out=a.out, per_industry=a.per_industry)
 
@@ -142,6 +148,14 @@ def main(argv=None):
     s.add_argument("--market", nargs="+", default=["us", "in"], choices=list(C.MARKETS))
     s.add_argument("--days", type=int, default=365, help="days of score history to publish")
     s.set_defaults(func=cmd_site)
+
+    ch = sub.add_parser("charts", help="NEW: price-chart data + key statistics for the website")
+    ch.add_argument("--market", nargs="+", default=["us", "in"], choices=list(C.MARKETS))
+    ch.add_argument("--out", default=os.path.join("site", "data", "charts"),
+                    help="output folder (default site/data/charts; run after `site`)")
+    ch.add_argument("--offline", action="store_true", help="synthetic prices (demo)")
+    ch.add_argument("--limit", type=int, help="only the first N stocks (testing)")
+    ch.set_defaults(func=cmd_charts)
 
     u = sub.add_parser("universe", help="refresh a universe file")
     u.add_argument("--market", required=True, choices=list(C.MARKETS))

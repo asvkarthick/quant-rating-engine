@@ -191,7 +191,8 @@ def fetch_fundamentals(ticker, light=False):
     """Everything except prices for one ticker."""
     import yfinance as yf
     t = yf.Ticker(ticker)
-    rec = {"ticker": ticker, "fetched": datetime.now().isoformat(timespec="seconds")}
+    rec = {"ticker": ticker, "fetched": datetime.now().isoformat(timespec="seconds"),
+           "schema": C.CACHE_SCHEMA}                                    # NEW v2.2
     info = t.info or {}
     rec["info"] = {k: info.get(k) for k in C.INFO_KEYS}
     for attr in ("eps_trend", "eps_revisions", "earnings_estimate", "revenue_estimate"):
@@ -224,7 +225,9 @@ def load_fundamentals(tickers, max_age_days=1.0, workers=4, pause=0.25, light=Fa
         path = _cache_path(tk)
         if os.path.exists(path) and (time.time() - os.path.getmtime(path)) < max_age_days * 86400:
             with open(path) as f:
-                return tk, json.load(f)
+                cached = json.load(f)
+            if cached.get("schema", 1) >= C.CACHE_SCHEMA:          # CHANGED v2.2: old schema -> refetch
+                return tk, cached
         for attempt in range(3):
             try:
                 rec = fetch_fundamentals(tk, light=light)
@@ -323,6 +326,7 @@ def fetch_etf_fundamentals(ticker):
     t = yf.Ticker(ticker)
     info = t.info or {}
     rec = {"ticker": ticker, "fetched": datetime.now().isoformat(timespec="seconds"),
+           "schema": C.CACHE_SCHEMA,                                    # NEW v2.2
            "info": {k: info.get(k) for k in C.ETF_INFO_KEYS}, "holdings": {}, "expense": None}
     try:
         fd = t.funds_data
@@ -351,7 +355,9 @@ def fetch_etfs(tickers, benchmark, max_age_days=1.0, workers=4):
         path = _cache_path("ETF_" + tk)
         if os.path.exists(path) and (time.time() - os.path.getmtime(path)) < max_age_days * 86400:
             with open(path) as f:
-                return tk, json.load(f)
+                cached = json.load(f)
+            if cached.get("schema", 1) >= C.CACHE_SCHEMA:          # CHANGED v2.2
+                return tk, cached
         for attempt in range(3):
             try:
                 rec = fetch_etf_fundamentals(tk)

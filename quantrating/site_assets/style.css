@@ -83,3 +83,25 @@ th.gh,td.gc{text-align:center;padding-left:4px;padding-right:4px}
 .ix{display:inline-block;font-size:10px;font-weight:700;color:#1f5fa8;background:#e6eef9;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:middle}
 .ht{width:100%;font-size:13px;margin-top:6px}.ht td{padding:4px 6px;border-bottom:1px solid var(--line)}
 .ht tr.go{cursor:pointer}.ht tr.go:hover{background:#f3f8f5}
+
+/* NEW v2.2: price chart + key statistics */
+.pchart{border:1px solid var(--line);border-radius:12px;padding:10px 12px 6px;margin:12px 0;background:#fff}
+.ch-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px}
+.ch-px{font-size:1.25rem;font-weight:800}
+.ch-rg{display:flex;gap:2px;flex-wrap:wrap}
+.ch-rg button{border:0;background:none;font:inherit;font-size:12.5px;font-weight:700;color:var(--muted);padding:4px 9px;border-radius:7px;cursor:pointer}
+.ch-rg button.on{background:#e7f0fb;color:#1f5fa8}.ch-rg button[disabled]{opacity:.3;cursor:not-allowed}
+#psvg{display:block;touch-action:pan-y}
+#psvg .cg{stroke:#eef1f4;stroke-width:1}#psvg .cy{font-size:10.5px;fill:#5d6b78}
+#psvg .cx{font-size:10.5px;fill:#5d6b78;text-anchor:middle}
+#psvg .cb{stroke:#7b8794;stroke-width:1;stroke-dasharray:4 3}
+#psvg .tag text{font-size:11px;font-weight:700;fill:#fff;text-anchor:middle}
+#psvg .ch{stroke:#14202b;stroke-width:1;stroke-dasharray:2 2}
+.ch-foot{font-size:11.5px;padding:2px 0 4px}
+.kgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.kcard{border:1px solid var(--line);border-radius:10px;padding:6px 10px 8px;background:#fbfcfd}
+.kcard h4{margin:4px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+.kt{width:100%;font-size:13px;border-collapse:collapse}.kt td,.kt th{padding:3px 2px;border-bottom:1px solid #eef1f4;white-space:normal}
+.kt td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.kt tr:last-child td{border-bottom:0}.kdiv{max-width:320px}.kdh{margin:12px 0 2px;font-size:13px}
+@media (max-width:760px){.kgrid{grid-template-columns:1fr}}

@@ -291,3 +291,72 @@ def test_cli_rate_index_and_etf_offline(tmp_path):
     cli(["rate", "--offline", "QQQ", "SMH", "VOO", "--out", str(tmp_path / "e")])
     e = pd.read_csv(tmp_path / "e" / "etf_ratings_us.csv", index_col=0)
     assert list(e.index) == ["QQQ", "SMH", "VOO"]
+
+
+# ================================================================ NEW in v2.2: charts + key stats
+from quantrating import charts as CHT
+
+
+def test_safe_name_matches_js_rule():
+    assert CHT.safe_name("M&M.NS") == "M_M.NS"
+    assert CHT.safe_name("BRK-B") == "BRK-B" and CHT.safe_name("AAPL") == "AAPL"
+
+
+def test_daily_encoding_round_trip():
+    idx = pd.bdate_range("2025-12-20", periods=30)
+    s = pd.Series(np.linspace(100, 130, 30), index=idx)
+    enc = CHT.encode_daily(s)
+    assert enc["s"] == "2025-12-22" and enc["g"][0] == 0 and 3 in enc["g"]      # weekend gap
+    back = CHT.decode_daily(enc)
+    assert list(back.index) == list(idx) and back.iloc[-1] == pytest.approx(130)
+
+
+def test_intraday_encoding_and_prev_close():
+    daily, monthly, intr = CHT.synthetic_frames("AAPL", 200.0, CHT.TZ["us"], as_of="2026-12-11")
+    enc = CHT.encode_intraday(intr, daily["Close"], CHT.TZ["us"])
+    assert len(enc["days"]) == 5 and enc["days"][-1]["d"] == "2026-12-11"
+    last = enc["days"][-1]
+    assert last["m"][0] == 570                                    # 09:30 New York
+    assert last["pc"] == pytest.approx(round(float(daily["Close"].iloc[-2]), 2))
+    assert daily["Close"].iloc[-1] == pytest.approx(200.0)
+
+
+def test_key_stats_stock_and_etf():
+    daily, _, intr = CHT.synthetic_frames("KO", 70.0, CHT.TZ["us"], as_of="2026-12-11")
+    daily["Dividends"] = 0.0
+    q = daily.index[-1:-300:-63]
+    daily.loc[q, "Dividends"] = 0.5
+    divs = CHT.dividend_list(daily)
+    info = {"marketCap": 3.0e11, "trailingPE": 25.0, "dividendRate": 2.0, "exDividendDate": 1765000000,
+            "fiftyTwoWeekHigh": 80.0, "fiftyTwoWeekLow": 60.0, "targetMeanPrice": 77.0}
+    st = {s["h"]: dict(s["rows"]) for s in CHT.compute_stats("stock", info, daily, intr, divs, "USD")}
+    assert st["Trading"]["52-week range"] == "$60.00 – $80.00"
+    assert st["Trading"]["Position in 52-week range"] == "50%"
+    assert st["Valuation"]["Market cap"] == "$300.00B"
+    assert st["Dividends"]["Dividend yield"] == "2.86%"              # 2.00 / 70
+    assert st["Dividends"]["Frequency"] == "Quarterly"
+    assert st["Analysts"]["Upside to target"] == "10.0%"
+    et = {s["h"]: dict(s["rows"]) for s in CHT.compute_stats(
+        "etf", {"totalAssets": 4e11}, daily, intr, divs, "USD", {"category": "US Large Growth",
+                                                                  "expense_ratio": 0.002, "div_yield": 0.005})}
+    assert et["Fund"]["Expense ratio"] == "0.20%" and et["Fund"]["Net assets (AUM)"] == "$400.00B"
+    assert et["Dividends"]["Dividend yield"] == "0.50%"
+    inr = CHT._money(2.5e12, "INR", big=True)
+    assert inr == "₹250,000 Cr"
+
+
+def test_build_charts_offline(tmp_path):
+    out, hist = tmp_path / "out", tmp_path / "hist"
+    E.run_nightly("in", offline=True, as_of="2026-12-11", limit=20, out_root=str(out), history_root=str(hist))
+    n = CHT.build_charts("in", str(tmp_path / "charts"), offline=True, limit=20, out_root=str(out))
+    assert n >= 20
+    js = (tmp_path / "charts" / "in" / "M_M.NS.js").read_text() if (tmp_path / "charts" / "in" / "M_M.NS.js").exists() \
+        else (tmp_path / "charts" / "in" / "HDFCBANK.NS.js").read_text()
+    assert js.startswith("window.QR_CHART=window.QR_CHART||{};window.QR_CHART[")
+    p = json.loads(js.split("=", 2)[2].rstrip(";\n"))
+    assert {"daily", "monthly", "intraday", "stats", "divs"} <= set(p)
+    assert p["asof"] == "2026-12-11" and p["cur"] == "INR"
+    assert [s["h"] for s in p["stats"]] == ["Trading", "Valuation", "Dividends", "Analysts"]
+    assert p["intraday"]["days"][-1]["m"][0] == 555                # 09:15 IST
+    etf_files = list((tmp_path / "charts" / "in").glob("*BEES*.js"))
+    assert etf_files, "ETF chart files are written too"
