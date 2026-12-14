@@ -1,0 +1,89 @@
+name: Nightly quant ratings
+
+on:
+  schedule:
+    # 02:17 UTC, Tuesday-Saturday = after the US close (Mon-Fri).
+    # India closes at 10:00 UTC, so the same run also has India's latest close.
+    - cron: "17 2 * * 2-6"
+  workflow_dispatch:
+    inputs:
+      offline:
+        description: "Synthetic demo data (no Yahoo calls) - use to test the Pages setup"
+        type: boolean
+        default: false
+      markets:
+        description: "Markets to rate (space separated)"
+        type: string
+        default: "us in"
+
+permissions:
+  contents: write      # commit history/ and outputs/
+  pages: write         # deploy to GitHub Pages
+  id-token: write
+
+concurrency:
+  group: nightly-ratings
+  cancel-in-progress: false
+
+jobs:
+  rate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      MARKETS: ${{ inputs.markets || 'us in' }}
+      OFFLINE: ${{ inputs.offline && '--offline' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore yfinance cache
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: yf-cache-${{ github.run_id }}
+          restore-keys: yf-cache-
+
+      - name: Rate US stocks
+        if: contains(env.MARKETS, 'us')
+        continue-on-error: true          # keep last good results if Yahoo fails
+        run: python -m quantrating nightly --market us --max-age 3 $OFFLINE
+
+      - name: Rate Indian stocks
+        if: contains(env.MARKETS, 'in')
+        continue-on-error: true
+        run: python -m quantrating nightly --market in --max-age 3 $OFFLINE
+
+      - name: Build static site
+        run: python -m quantrating site --out site --days 365
+
+      - name: Commit history and latest results
+        if: ${{ !inputs.offline }}
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history outputs
+          git diff --cached --quiet || git commit -m "ratings: $(date -u +%F)"
+          git push
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: rate
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
