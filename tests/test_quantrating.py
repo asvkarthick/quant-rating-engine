@@ -198,3 +198,96 @@ def test_cli_rate_offline_and_snapshot(tmp_path):
     cli(["rate", "AAPL", "--snapshot", str(tmp_path / "snap_us.json"), "--out", str(tmp_path / "b")])
     b = pd.read_csv(tmp_path / "b" / "ratings_us.csv", index_col=0)["quant_score"]
     pd.testing.assert_series_equal(a, b)
+
+
+# ================================================================ NEW in v2.1
+from quantrating import etf as X
+
+
+def test_us_universe_includes_nasdaq100_with_index_tags():
+    u = D.load_universe("us")
+    ndx = D.index_members(u, "NDX100")
+    assert len(ndx) >= 95                                   # ~101 members incl. GOOG/GOOGL
+    assert {"ASML", "MELI", "SHOP"} <= set(ndx)            # non-S&P 500 members are included
+    assert "SP500;NDX100" in set(u["indices"])             # overlap tagged with both
+    assert len(D.index_members(u, "SP500")) > 450
+    assert set(u["sector"]) <= set(C.SECTORS)
+
+
+def test_custom_universe_path_still_works(tmp_path):
+    p = tmp_path / "u.csv"
+    pd.DataFrame({"ticker": ["AAPL", "MSFT"], "name": ["A", "M"],
+                  "sector": ["Information Technology"] * 2}).to_csv(p, index=False)
+    u = D.load_universe("us", str(p))
+    assert list(u.index) == ["AAPL", "MSFT"] and set(u["indices"]) == {"CUSTOM"}
+
+
+def test_etf_unit_handling():
+    assert X.expense_ratio({"expense": 0.002}) == pytest.approx(0.002)
+    assert X.expense_ratio({"info": {"netExpenseRatio": 0.2}}) == pytest.approx(0.002)   # percent
+    assert X.dividend_yield({"info": {"yield": 0.013}}) == pytest.approx(0.013)
+    assert X.dividend_yield({"info": {"dividendYield": 1.3}}) == pytest.approx(0.013)
+    idx = pd.bdate_range("2025-01-01", periods=260)
+    s = pd.Series(np.r_[np.linspace(100, 120, 130), np.linspace(120, 90, 130)], index=idx)
+    assert X.max_drawdown(s) == pytest.approx(90 / 120 - 1)
+
+
+def _stock_res():
+    return {"us": pd.DataFrame({
+        "quant_score": [4.0, 2.0, 3.0, np.nan], "quant_rating": ["Buy", "Sell", "Hold", "Not Rated"],
+        "market_cap": [300.0, 100.0, 100.0, 100.0],
+        "sector": ["Information Technology", "Information Technology", "Energy", "Energy"],
+        "indices": ["SP500;NDX100", "NDX100", "SP500", "SP500"]}, index=["A", "B", "C", "D"])}
+
+
+def test_holdings_rules():
+    sr = _stock_res()
+    h = X.holdings_score("index:NDX100:cap", {}, sr)           # A 75%, B 25%
+    assert h["score"] == pytest.approx(0.75 * 4 + 0.25 * 2) and h["coverage"] == pytest.approx(1)
+    h = X.holdings_score("index:SP500:equal", {}, sr)          # D unrated -> 2/3 covered
+    assert h["score"] == pytest.approx((4 + 3) / 2) and h["coverage"] == pytest.approx(2 / 3)
+    h = X.holdings_score("sector:us:Energy", {}, sr)
+    assert h["score"] == pytest.approx(3.0) and h["n"] == 2
+    h = X.holdings_score("top:us:2", {}, sr)
+    assert h["n"] == 2 and h["top"][0][0] == "A"
+    h = X.holdings_score("yahoo", {"holdings": {"A": 0.3, "B": 0.1, "ZZZ": 0.2}}, sr)
+    assert h["coverage"] == pytest.approx(0.4)                 # share of the whole fund rated
+    assert h["score"] == pytest.approx((0.3 * 4 + 0.1 * 2) / 0.4)
+    assert math.isnan(X.holdings_score("none", {}, sr)["score"])
+
+
+def test_etf_scoring_offline():
+    uni = D.load_universe("us")
+    raw_s = D.synthetic_market(uni.iloc[:150], "SPY")
+    res_s, _ = S.score_universe(M.build_metric_table(raw_s, "SPY", uni))
+    etfs = D.load_etf_universe("us")
+    assert {"QQQ", "VOO", "SMH", "SPY"} <= set(etfs.index)
+    raw = D.synthetic_etf_market(etfs, "SPY", uni.iloc[:150])
+    mt, holdings = X.build_etf_table(raw, "SPY", etfs, {"us": res_s})
+    res, pct = X.score_etfs(mt)
+    assert len(res) == len(etfs) and res["quant_score"].between(1, 5).all()
+    assert res.at["GLD", "holdings_grade"] == "NA"             # gold ETF has no stock holdings
+    assert res.at["QQQ", "holdings_grade"] != "NA"
+    assert res["quant_rating"].isin(C.RATINGS).all()
+
+
+def test_nightly_writes_etf_outputs_and_site(tmp_path):
+    out, hist, site = tmp_path / "out", tmp_path / "hist", tmp_path / "site"
+    for d in ("2026-12-10", "2026-12-11"):
+        E.run_nightly("in", offline=True, as_of=d, out_root=str(out), history_root=str(hist))
+    assert (out / "in" / "etf_ratings.csv").exists() and len(os.listdir(hist / "in_etf")) == 2
+    p = W.etf_payload("in", str(out), str(hist))
+    row = {r["t"]: r for r in p["rows"]}["NIFTYBEES.NS"]
+    assert len(row["g"]) == len(C.ETF_FACTOR_NAMES) and row["hn"] == 50 and row["ps"] is not None
+    W.build_site(str(site), markets=["in"], out_root=str(out), history_root=str(hist))
+    assert (site / "data" / "in_etf.js").exists()
+    assert "QR_ETF=[\"in\"]" in (site / "data" / "markets.js").read_text()
+
+
+def test_cli_rate_index_and_etf_offline(tmp_path):
+    cli(["rate", "--offline", "--index", "NDX100", "--out", str(tmp_path)])
+    r = pd.read_csv(tmp_path / "ratings_us.csv", index_col=0)
+    assert len(r) >= 95 and "ASML" in r.index
+    cli(["rate", "--offline", "QQQ", "SMH", "VOO", "--out", str(tmp_path / "e")])
+    e = pd.read_csv(tmp_path / "e" / "etf_ratings_us.csv", index_col=0)
+    assert list(e.index) == ["QQQ", "SMH", "VOO"]
