@@ -1,0 +1,504 @@
+ticker,quant_score,quant_rating,value_grade,growth_grade,profitability_grade,momentum_grade,revisions_grade
+MMM,3.49,Hold,C-,D+,B+,A-,B+
+AOS,2.21,Sell,B+,D-,B-,B-,D+
+ABT,1.4,Strong Sell,C,C,C,C-,D
+ABBV,4.49,Buy,D+,A,A,B+,C-
+ACN,2.3,Sell,B+,D,C-,B+,D
+ADBE,2.44,Sell,A-,D+,A,D+,D+
+AMD,3.49,Hold,D-,A-,C,B-,A
+AFL,3.49,Hold,C,F,C+,B-,A+
+A,4.29,Buy,D+,C,B-,A-,B+
+APD,3.05,Hold,F,B,C,B-,B-
+ABNB,3.49,Hold,D-,A,B+,A+,B-
+AKAM,1.26,Strong Sell,C,D-,D,B-,D
+ALB,1.24,Strong Sell,A-,C-,B-,F,F
+ARE,1.12,Strong Sell,A,F,C-,F,D
+ALGN,1.43,Strong Sell,B,C-,B-,F,C-
+ALLE,4.8,Strong Buy,C+,B-,B+,A,B+
+LNT,3.4,Hold,D,C+,C+,B+,C+
+ALL,3.49,Hold,A+,D-,C,B+,A+
+GOOGL,2.16,Sell,D+,B,B+,D+,C-
+GOOG,3.39,Hold,C-,B+,B+,D,B
+MO,3.49,Hold,B-,D+,A+,B,A
+AMZN,3.14,Hold,C-,B,C,C+,C+
+AMCR,1.92,Sell,B+,C+,C-,C+,D-
+AEE,4.03,Buy,C,C+,B+,B-,B-
+AEP,3.86,Buy,C,B-,C,C,A-
+AXP,3.8,Buy,C,A-,B,C-,B
+AIG,3.47,Hold,A-,B-,D+,C,B
+AMT,3.12,Hold,C,D+,A-,B,C-
+AWK,3.49,Hold,F,B-,A-,A+,A
+AMP,2.64,Hold,B,B-,B,C-,D+
+AME,4.17,Buy,D+,B+,B,C,A-
+AMGN,4.82,Strong Buy,C-,B,A,A,B-
+APH,4.27,Buy,C+,A-,C+,C+,B
+ADI,2.74,Hold,C,C+,B,C,C-
+AON,3.14,Hold,C,B,B+,C+,C-
+APA,3.49,Hold,A+,D-,A,C+,A+
+APO,1.28,Strong Sell,C+,B+,F,D+,D+
+AAPL,2.77,Hold,D,C-,B+,B+,D
+AMAT,2.88,Hold,C,B,B,D+,B-
+APP,3.49,Hold,D-,A+,A+,C+,B
+APTV,1.46,Strong Sell,A+,D+,D+,F,C+
+ACGL,3.49,Hold,A,D,B-,B-,A
+ADM,1.85,Sell,B+,C-,D-,D,B
+ARES,1.27,Strong Sell,F,C+,C-,C+,D
+ANET,4.77,Strong Buy,D,A,A-,A-,B+
+AJG,2.47,Sell,D,A,D+,A,D
+AIZ,4.37,Buy,B+,C,D,A,B+
+T,3.44,Hold,A,D,B-,C-,B-
+ATO,4.3,Buy,C-,B,A,C-,B+
+ADSK,3.41,Hold,C+,B-,B+,C-,C
+ADP,4.58,Strong Buy,C-,C-,A,A+,B-
+AZO,2.63,Hold,C+,B-,B-,C,D+
+AVY,2.95,Hold,C,D-,B-,B-,C+
+AXON,1.14,Strong Sell,F,A,D,D+,D
+BKR,1.2,Strong Sell,C,B,D+,D,D
+BALL,3.27,Hold,C,B-,D+,A,C
+BAC,1.39,Strong Sell,B,C,C,D,D-
+BAX,2.1,Sell,A,F,D-,B,C
+BDX,3.83,Buy,B-,C,C,A-,C
+BRK-B,4.15,Buy,C,C-,C-,B+,A-
+BBY,4.32,Buy,A,C-,D,B+,A
+BIIB,3.07,Hold,C,C+,C+,A+,D+
+BLK,3.95,Buy,D+,A-,B,B-,C+
+BX,3.39,Hold,D+,A-,A,C-,C+
+XYZ,3.49,Hold,C-,A,F,B-,A+
+BE,2.6,Hold,F,A+,C,C-,B
+BNY,3.93,Buy,C+,B-,B-,C+,B-
+BA,1.17,Strong Sell,C+,A,F,F,D-
+BKNG,3.49,Hold,B,B+,A+,D+,C
+BSX,1.27,Strong Sell,B+,D+,B-,D,F
+BMY,2.49,Sell,A-,D,A-,C-,D+
+AVGO,4.11,Buy,C-,A,A,C+,C
+BR,4.46,Buy,B,C-,B,B+,B
+BRO,2.09,Sell,C-,C+,C+,B,D-
+BF-B,2.07,Sell,C+,D-,B+,C+,C-
+BG,1.47,Strong Sell,A,B+,F,D-,C-
+BXP,2.17,Sell,A-,C-,C,C+,D+
+CHRW,1.62,Sell,C,B,D+,C-,C
+CDNS,2.55,Hold,D,C+,B,C,C
+CPT,1.6,Sell,B,D,C+,D+,C-
+COF,2.45,Sell,A-,B-,C-,D-,B-
+CAH,3.49,Hold,B+,B+,F,B,B+
+CCL,3.92,Buy,A-,B,C+,B+,C-
+CARR,1.17,Strong Sell,B+,C+,D-,D,F
+CVNA,3.48,Hold,D+,A,D+,B+,B-
+CASY,3.14,Hold,C-,A-,D+,B+,C+
+CAT,1.5,Sell,B-,B+,C+,F,D
+CBOE,4.78,Strong Buy,D,B,B+,A+,A-
+CBRE,1.42,Strong Sell,B-,B,D-,C-,D+
+CDW,2.79,Hold,B,D-,D,A-,C+
+COR,2.07,Sell,B,B,D,B-,D
+CNC,1.82,Sell,A+,D-,F,C,B-
+CNP,1.92,Sell,C-,C+,C,C+,C-
+CF,3.49,Hold,A-,D+,A+,C,B
+CRL,3.61,Buy,C-,C-,D+,A,A
+SCHW,3.14,Hold,C,A,A-,C,D
+CHTR,3.11,Hold,A,C-,C,B,C
+CVX,3.49,Hold,C,D+,C,B,B
+CMG,3.74,Buy,D,B+,B-,A,C
+CB,3.49,Hold,B-,D+,C-,B+,A-
+CHD,3.49,Hold,D-,B-,B-,A-,B+
+CIEN,2.13,Sell,D+,A-,C-,D,B
+CI,1.31,Strong Sell,A,D+,D+,D-,D+
+CINF,3.49,Hold,B-,D-,C,B,A
+CTAS,3.49,Hold,F,B-,A,A-,B-
+CSCO,4.55,Strong Buy,C-,C,B-,A,A-
+C,2.83,Hold,A-,B-,D+,D+,B
+CFG,1.89,Sell,B-,B+,C-,D,C
+CLX,3.3,Hold,C,B-,B-,A-,D+
+CME,4.55,Strong Buy,D,C,A,A-,B+
+CMS,1.42,Strong Sell,C-,D,D-,B,C-
+KO,3.49,Hold,D-,C+,A,B+,B-
+CTSH,1.73,Sell,A+,D,C-,C+,D
+COHR,3.39,Hold,D+,A-,D-,B-,A-
+COIN,1.31,Strong Sell,C-,B+,D,F,C+
+CL,3.76,Buy,D,C-,A-,B-,B-
+CMCSA,3.41,Hold,A,F,C,B,C
+FIX,3.49,Hold,B,A+,B,D,A-
+COP,3.49,Hold,C,D+,B,A-,A-
+ED,4.23,Buy,B,C,C+,A+,C
+STZ,3.21,Hold,B,D+,A-,C,C+
+CEG,1.48,Strong Sell,B+,C,C-,F,C
+COO,1.27,Strong Sell,B-,C,C-,D+,D-
+CPRT,1.9,Sell,C+,C-,A-,C,F
+GLW,2.26,Sell,C-,B,D+,D,B+
+CPAY,4.82,Strong Buy,C-,A-,A,A,B
+CSGP,2.91,Hold,B,A+,D,C,C+
+COST,4.55,Strong Buy,D+,A,C-,B,A
+CRH,1.85,Sell,B-,C+,C+,D+,D+
+CRWD,3.49,Hold,F,B,D+,A,B
+CCI,3.49,Hold,D,D-,B+,B-,A+
+CSX,4.44,Buy,C-,C,A,B-,B+
+CMI,1.57,Sell,A,A-,C-,F,D-
+CVS,1.53,Sell,A+,D+,D,D-,C+
+DHR,2.71,Hold,D+,C+,C+,C,B-
+DRI,4.17,Buy,C,C+,C,A-,B+
+DDOG,2.0,Sell,F,B,D+,C-,B+
+DVA,1.6,Sell,A,B-,C,D+,D
+DECK,3.47,Hold,A,B-,A-,D-,B-
+DE,1.19,Strong Sell,D,D,C-,C+,D-
+DELL,3.95,Buy,A,B,D,C+,A
+DAL,2.22,Sell,A,C,F,B+,D
+DVN,1.88,Sell,B-,B-,C+,D+,C-
+DXCM,2.9,Hold,C-,A,B+,C-,C
+FANG,3.68,Buy,B-,B+,C+,C,B-
+DLR,1.5,Sell,D+,A-,C-,D,C
+DG,3.92,Buy,B,B,D+,B-,B
+DLTR,4.77,Strong Buy,C+,B+,C+,A+,A-
+D,4.22,Buy,D+,A-,B-,B,B
+DPZ,2.79,Hold,C,C-,B-,B,C-
+DASH,3.34,Hold,D+,A+,C-,C-,A-
+DOV,2.35,Sell,B-,C,C+,C-,C
+DOW,1.96,Sell,A,D,F,D+,A-
+DHI,1.5,Sell,B+,C-,D+,C,D+
+DTE,1.17,Strong Sell,B-,F,D-,C,D-
+DUK,4.54,Strong Buy,B-,C-,B,A-,B-
+DD,3.49,Hold,B+,D-,C-,A,A
+ETN,1.88,Sell,C-,A-,C,D-,C+
+EBAY,4.14,Buy,C-,C+,B+,C,A-
+ECHO,2.46,Sell,B+,D,C-,C-,B+
+ECL,3.49,Hold,D-,B,B+,A-,B
+EIX,3.4,Hold,A+,D+,A,B-,D
+EW,3.49,Hold,D-,B+,B,A-,C+
+ELV,1.96,Sell,A-,D,D,D+,B
+EME,3.49,Hold,A,A,C-,D,A+
+EMR,3.15,Hold,C+,C+,B,C+,C
+ETR,2.54,Hold,D,A,B-,C-,C+
+EOG,3.49,Hold,B,D,A-,B-,C+
+EQT,2.1,Sell,C+,C+,A-,C-,D-
+EFX,1.83,Sell,C+,B,B-,C-,D-
+EQIX,3.71,Buy,D,B+,C,C+,A-
+ERIE,,Not Rated,D+,D,C-,B,B-
+ESS,3.02,Hold,D+,C,B-,C+,B
+EL,4.38,Buy,D+,A-,C+,B,A+
+EG,3.49,Hold,A+,C-,D-,B+,A-
+EVRG,4.26,Buy,C+,C-,B,B,B
+P,4.19,Buy,D,B+,D,A,A+
+ES,3.49,Hold,B,D,C,B+,B+
+EXC,1.58,Sell,A-,C-,D,C+,D+
+EXE,1.78,Sell,A,C,B,D+,D-
+EXPE,4.16,Buy,B+,A-,B,C,C+
+EXPD,4.41,Buy,C,C-,C-,A,A+
+EXR,4.53,Strong Buy,C-,C+,B+,A,B-
+XOM,3.22,Hold,C+,C-,C-,C+,B+
+FFIV,2.08,Sell,C,D,C+,B+,D-
+FDS,3.67,Buy,C-,C-,B+,A-,C+
+FICO,2.2,Sell,B,B-,A+,F,D+
+FAST,3.49,Hold,F,B,B+,B+,B-
+FRT,2.45,Sell,C+,C,B,C,C-
+FDX,2.77,Hold,A+,C-,D,C,B-
+FDXF,1.44,Strong Sell,D+,F,D+,D,A-
+FERG,2.44,Sell,B-,D+,D,B,C+
+FIS,1.35,Strong Sell,A+,C-,B-,F,F
+FITB,1.6,Sell,C,B+,C-,C-,D
+FSLR,1.97,Sell,A+,C+,B-,D-,D+
+FE,3.52,Buy,B,B+,C+,C,C+
+FISV,1.35,Strong Sell,NA,D+,NA,D,B-
+FLEX,1.95,Sell,B+,B-,F,D+,B
+F,1.29,Strong Sell,B,D-,F,D+,C
+FTNT,3.49,Hold,D-,C,A-,A+,C+
+FTV,3.49,Hold,B-,D+,B-,B,B
+FOXA,2.14,Sell,C+,B-,C+,B-,F
+FOX,,Not Rated,A-,C+,C+,B+,NA
+BEN,3.89,Buy,C+,C+,D,B,A
+FCX,3.49,Hold,C,A-,B+,D,B+
+GRMN,4.75,Strong Buy,D+,A,B+,B-,A+
+IT,3.2,Hold,A,D,B-,C,B-
+GE,3.49,Hold,D-,A-,C+,A-,C+
+GEHC,3.15,Hold,B,C+,C-,C+,B-
+GEV,3.29,Hold,C+,A-,C+,D-,A-
+GEN,4.77,Strong Buy,B+,C+,A-,A-,B-
+GNRC,3.82,Buy,C,B+,D+,B-,A
+GD,4.26,Buy,B,B-,D+,B,B+
+GIS,1.25,Strong Sell,A,F,D+,F,C-
+GM,2.28,Sell,A+,C,D,C+,C-
+GPC,1.36,Strong Sell,B-,D,D-,B-,D+
+GILD,4.28,Buy,C-,B-,B+,B+,C+
+GPN,2.37,Sell,B-,C-,C,B,C-
+GL,1.84,Sell,A-,D+,C+,C,D-
+GDDY,3.44,Hold,A+,C-,B-,B-,C
+GS,1.8,Sell,C+,C+,B,D,D+
+HAL,1.87,Sell,B,B,D+,F,C+
+HIG,3.03,Hold,A+,C,C+,C-,C
+HAS,4.85,Strong Buy,C+,B,A-,A+,B
+HCA,2.87,Hold,A-,D+,C,C,C+
+DOC,3.77,Buy,B+,B+,C-,B+,C
+HSIC,1.6,Sell,B-,C-,D+,C,C-
+HSY,2.69,Hold,C,C+,B+,C-,C
+HPE,3.49,Hold,A,B,D-,C+,A
+HLT,3.49,Hold,D-,A-,A+,A-,B+
+HD,1.72,Sell,C-,D+,C,B,D
+HONA,1.65,Sell,C,D,C+,NA,C
+HON,3.49,Hold,A-,D,B+,B-,B-
+HRL,1.07,Strong Sell,A-,D-,D,F,F
+HST,3.49,Hold,A,D,C-,A,A
+HWM,3.49,Hold,F,A+,A-,B-,B
+HPQ,3.19,Hold,A-,F,D,B,B
+HUBB,1.94,Sell,C+,B,C+,D+,D+
+HUM,3.49,Hold,B+,A-,D-,B,A-
+HBAN,1.32,Strong Sell,B+,B-,C,F,F
+HII,2.66,Hold,B+,C+,F,C+,B
+IBM,2.79,Hold,B-,D,C+,B,C
+IEX,3.78,Buy,C-,C,B,B-,B
+IDXX,3.49,Hold,F,B+,A+,B,B-
+ITW,2.4,Sell,D+,D-,A,C+,C-
+ILMN,3.86,Buy,D,B,B,B-,B
+INCY,2.86,Hold,B-,A+,B,C+,F
+IR,3.86,Buy,C+,C+,C+,B,B-
+PODD,3.08,Hold,B-,A+,B-,F,B
+INTC,1.1,Strong Sell,C+,C,F,D+,F
+IBKR,3.83,Buy,C-,A+,B+,C+,C
+ICE,3.82,Buy,D,B,B+,A-,C-
+IFF,2.02,Sell,C-,D+,D,B,B-
+IP,1.51,Sell,A+,B-,D+,D,C-
+INTU,1.86,Sell,A-,C+,B,D,D-
+ISRG,3.49,Hold,D-,A-,A,D-,A-
+IVZ,2.44,Sell,A-,B,D,B-,D+
+INVH,2.93,Hold,B+,D+,C+,B-,C
+IQV,1.79,Sell,C+,C+,C,C+,D+
+IRM,2.26,Sell,C-,A-,D+,D+,B
+JBHT,1.45,Strong Sell,B-,C+,D+,C-,D+
+JBL,2.07,Sell,B+,B-,D-,D+,C+
+JKHY,2.94,Hold,D+,B-,B,C-,B
+J,2.71,Hold,B-,B-,F,B,C+
+JNJ,1.61,Sell,D+,D+,B+,C-,F
+JCI,3.66,Buy,C+,B,C,C,A-
+JPM,2.61,Hold,C,C+,B,C,D+
+KDP,3.06,Hold,C+,A+,B-,C,D+
+KEY,3.47,Hold,B,B,C,D-,A-
+KEYS,4.02,Buy,C-,C+,C+,B-,A-
+KMB,1.81,Sell,C-,C,B,C-,D+
+KIM,4.45,Buy,B,C+,B-,B+,B-
+KMI,2.19,Sell,D+,C-,C,B-,C
+KKR,1.44,Strong Sell,D+,D+,D+,C-,B
+KLAC,2.95,Hold,D+,B-,A-,C-,C+
+KHC,2.71,Hold,A+,F,C-,C+,B-
+KR,3.09,Hold,A+,D,D+,C,A-
+LHX,3.03,Hold,B,C+,C-,C-,B
+LH,3.76,Buy,C+,C+,D+,A,C+
+LRCX,1.99,Sell,C-,B+,B+,D,D+
+LVS,1.99,Sell,A-,C+,A-,D,F
+LDOS,2.33,Sell,A+,D+,C-,C+,C
+LEN,1.13,Strong Sell,A-,F,F,D,D+
+LII,1.27,Strong Sell,B,D,B-,D+,D-
+LLY,4.76,Strong Buy,D,A+,A+,A-,B
+LIN,4.37,Buy,D,C,A,B,B+
+LYV,2.77,Hold,D+,A-,D-,A+,D+
+LMT,3.53,Buy,B-,C,C,A,C
+L,,Not Rated,B-,D,D-,C+,NA
+LOW,1.63,Sell,B-,D+,C-,B-,D-
+LULU,1.73,Sell,A+,D-,B-,F,C+
+LITE,3.01,Hold,D,A+,D+,C-,A
+LYB,1.19,Strong Sell,A+,F,D+,D-,D+
+MTB,2.62,Hold,B,D+,B-,D+,B-
+MPC,3.36,Hold,A+,C,C-,B+,C-
+MAR,4.89,Strong Buy,D,B+,A+,A-,A+
+MRSH,3.98,Buy,D+,C,C+,A,B-
+MLM,1.93,Sell,D,B-,B,C+,F
+MRVL,3.62,Buy,D+,A-,C-,C,A+
+MAS,3.49,Hold,A-,F,C+,A+,B+
+MA,3.49,Hold,F,A,A+,A+,C
+MKC,1.52,Sell,B+,C,B-,D+,D-
+MCD,3.01,Hold,D+,D+,A,B-,C-
+MCK,3.49,Hold,B,A-,D-,B+,A+
+MDT,1.72,Sell,B,C-,B-,D+,D
+MRK,2.82,Hold,C,C,B+,C+,C-
+META,3.49,Hold,D,A,A,B+,D+
+MET,3.49,Hold,B-,B-,F,C+,A
+MTD,4.28,Buy,D,C-,B+,B+,B+
+MGM,1.17,Strong Sell,B+,D,D,C-,D
+MCHP,1.38,Strong Sell,C,B-,C+,D+,F
+MU,4.75,Strong Buy,B+,A,A+,B,C+
+MSFT,3.59,Buy,C,B,B+,C,C+
+MAA,1.46,Strong Sell,C+,F,C+,D-,C+
+MRNA,3.49,Hold,F,A-,F,A+,A-
+MDLZ,3.54,Buy,C-,B-,C,B-,B
+MPWR,3.49,Hold,D-,A,B-,B+,A+
+MNST,2.08,Sell,F,A+,A,D+,F
+MCO,3.0,Hold,D-,B,A+,B-,D+
+MS,1.54,Sell,B-,C,B,D,F
+MOS,1.14,Strong Sell,B-,C-,F,C-,D
+MSI,3.01,Hold,D+,D+,C+,A+,C-
+MSCI,3.49,Hold,F,A-,A+,A-,C
+NDAQ,3.49,Hold,D-,A,A,A+,B
+NTAP,4.53,Strong Buy,B-,C,B,B-,A
+NFLX,2.14,Sell,C-,B-,A-,D,C-
+NEM,4.23,Buy,B,A,A+,C,C-
+NWSA,2.17,Sell,B-,C,D+,C,C+
+NWS,,Not Rated,C,C,D+,C,C+
+NEE,2.59,Hold,D+,A,B+,D+,C
+NKE,1.18,Strong Sell,B-,D,D+,F,C
+NI,2.68,Hold,C-,A-,B-,C-,C
+NDSN,4.01,Buy,D+,C-,A-,A-,C+
+NSC,2.74,Hold,D+,D+,B+,C+,C+
+NTRS,3.79,Buy,C+,C,B-,C,B+
+NOC,2.75,Hold,B,D,C-,C+,B-
+NCLH,4.1,Buy,B+,C,C-,B,A-
+NRG,1.17,Strong Sell,A,C-,D+,D,F
+NUE,4.82,Strong Buy,B,B+,C,A-,A+
+NVDA,3.49,Hold,B-,A+,A,D-,B-
+NVR,1.21,Strong Sell,B,F,C+,D-,D
+NXPI,3.67,Buy,B,C-,B,B,C
+ORLY,3.95,Buy,D,B,B,C+,B
+OXY,3.11,Hold,B+,D-,B+,D+,B
+OKTA,3.02,Hold,D+,B+,C-,A+,C-
+ODFL,2.87,Hold,D+,C,A-,D+,B
+OMC,2.17,Sell,B,D+,D+,A-,D
+ON,2.77,Hold,B-,D+,C,C-,A-
+OKE,2.92,Hold,C-,A-,D-,B,C+
+ORCL,1.95,Sell,B-,B+,B-,F,D+
+OTIS,1.51,Sell,A-,D+,C,D+,D+
+PCAR,1.89,Sell,B,B-,D,C-,C-
+PKG,4.64,Strong Buy,C-,A,C+,B+,A-
+PLTR,3.49,Hold,F,A+,A,B,B
+PANW,2.57,Hold,F,B-,D+,A+,C-
+PH,4.0,Buy,D+,B,B,C,A-
+PAYX,3.3,Hold,C,C+,A+,C+,C-
+PYPL,3.49,Hold,B+,D,C-,B-,A-
+PNR,3.49,Hold,B+,D+,B-,C,B+
+PEP,1.9,Sell,B-,B-,B,D,D
+PFE,2.85,Hold,B,F,B,C-,C+
+PCG,2.09,Sell,A+,D+,D+,D+,B
+PM,2.64,Hold,D,B,A+,C-,C-
+PSX,4.24,Buy,B+,B-,D,A,B-
+PNW,3.96,Buy,C+,B,D,B-,A+
+PNC,1.94,Sell,C+,C+,B-,D+,D+
+PPG,3.49,Hold,C+,D,B-,A,B
+PPL,2.0,Sell,B+,B+,C,D,C-
+PFG,1.68,Sell,A,B+,D,D+,D+
+PG,4.28,Buy,D+,C-,B+,A,B-
+PGR,2.22,Sell,B,D+,D+,B,C-
+PLD,3.49,Hold,C-,B,A-,D,A-
+PRU,1.67,Sell,A,F,F,C,C
+PTC,3.49,Hold,C+,D+,B+,A-,B-
+PEG,1.29,Strong Sell,C,D+,C-,C-,D+
+PSA,3.34,Hold,D+,C,A+,A-,D
+PHM,1.66,Sell,A-,F,C-,C+,D+
+Q,2.84,Hold,B-,C-,C-,C,A-
+QCOM,1.75,Sell,B+,C-,B-,C-,D-
+PWR,3.52,Buy,C-,A+,D,C,A
+DGX,3.76,Buy,C+,B-,C-,A,C
+RL,4.46,Buy,C+,B+,B,B,B-
+RJF,3.91,Buy,B+,B+,C+,C,B-
+RDDT,2.65,Hold,C,A+,A,F,C
+O,4.65,Strong Buy,C,B,B,C+,A+
+REG,4.0,Buy,C+,B-,B,C,B
+REGN,4.87,Strong Buy,C,B-,B,A+,A+
+RF,3.17,Hold,B+,D+,B-,D+,B+
+RSG,2.96,Hold,D+,C-,B-,A-,C-
+RMD,4.44,Buy,C+,B,A,C,B+
+RVTY,3.49,Hold,C-,D+,C,B+,A
+HOOD,2.4,Sell,D+,A,A-,F,C+
+RKT,1.93,Sell,C-,C+,C+,B,F
+ROK,2.25,Sell,D,B-,B+,D+,B-
+ROL,1.45,Strong Sell,D,C+,B,D+,D+
+ROP,3.49,Hold,B,D+,B-,A-,C+
+ROST,2.58,Hold,C,B-,C,D+,B
+RCL,4.69,Strong Buy,C,A-,B,A,B
+RTX,3.98,Buy,C,B,D+,B+,B-
+SPGI,4.01,Buy,D,B,A-,B+,C+
+CRM,1.77,Sell,A-,D+,B-,D,D+
+SNDK,3.49,Hold,A,A+,A+,D+,C
+SBAC,3.49,Hold,B-,D+,A,C-,B+
+SLB,1.19,Strong Sell,D+,C+,D-,C-,D+
+STX,4.27,Buy,C,A,B+,C,B-
+SRE,1.15,Strong Sell,B-,D-,D+,D,D+
+NOW,1.22,Strong Sell,C+,B-,C,F,F
+SN,3.49,Hold,D-,A+,C+,A+,B+
+SHW,3.74,Buy,D+,C-,A-,B+,C
+SPG,4.82,Strong Buy,C,B-,A+,A+,B-
+SKYD,1.11,Strong Sell,B+,C,D,F,D-
+SWKS,1.48,Strong Sell,C+,F,D-,B,C-
+SJM,3.49,Hold,B+,D,C+,A-,B+
+SW,1.66,Sell,B+,A-,D-,C-,D+
+SNA,2.39,Sell,B+,F,A-,D+,C-
+SOLV,1.8,Sell,C,F,D,C-,A-
+SO,4.75,Strong Buy,D+,C,A-,A-,A+
+LUV,2.09,Sell,A-,B+,F,C+,D+
+SWK,3.49,Hold,A+,D+,D,A-,A+
+SBUX,3.28,Hold,D,C+,C-,B-,A-
+STT,3.02,Hold,B+,B,C,C+,C-
+STLD,4.07,Buy,B-,B+,C-,C,A
+STE,4.17,Buy,C+,B,C+,B-,B
+SYK,1.85,Sell,C,B,B,D,D+
+SMCI,3.27,Hold,A+,B+,D,F,A+
+SYF,2.89,Hold,A,D+,A-,D-,B-
+SNPS,3.2,Hold,C-,C,C,C+,B+
+SYY,1.73,Sell,B,C,C-,D+,C
+TMUS,2.81,Hold,B-,C-,B,D+,B-
+TROW,1.92,Sell,B,D-,A-,C,D
+TTWO,2.35,Sell,F,C+,D-,C+,A
+TPR,4.63,Strong Buy,B-,B+,A,C-,A+
+TRGP,4.81,Strong Buy,D,A,B-,A+,A
+TGT,4.68,Strong Buy,B-,C+,C-,A+,A+
+TEL,3.52,Buy,B,C-,C,C+,B
+TDY,3.49,Hold,C+,D-,C-,B,B+
+TER,2.58,Hold,C-,B+,B,D,B-
+TSLA,1.15,Strong Sell,F,C,F,D,C+
+TXN,4.47,Buy,D,C+,A-,B+,B+
+TPL,3.39,Hold,D-,A,A+,F,A-
+TXT,1.46,Strong Sell,A+,C+,D-,C-,D+
+TMO,2.31,Sell,D+,C-,C+,B-,C
+TJX,1.85,Sell,C-,B-,C+,C-,D+
+TKO,4.74,Strong Buy,D,A-,B-,A-,A
+TSCO,2.12,Sell,C+,C-,D+,C,B
+TT,2.36,Sell,C,A-,B-,D+,C-
+TDG,3.49,Hold,D,A,A,B,D
+TRV,3.49,Hold,A-,D,B-,A-,A+
+TRMB,1.35,Strong Sell,A-,D-,D+,C-,D+
+TFC,1.37,Strong Sell,B-,D,C-,D,C-
+TWLO,2.4,Sell,B-,B,D+,C-,C+
+TYL,2.25,Sell,C-,C-,C-,B+,C-
+TSN,2.21,Sell,A-,C+,F,B,D+
+USB,3.36,Hold,C+,C+,B-,C-,B+
+UBER,1.6,Sell,B,A-,C-,D-,D
+UDR,4.22,Buy,B-,C-,B-,B-,B+
+ULTA,4.43,Buy,C,B-,C+,B+,B+
+UNP,4.1,Buy,C-,C,A,B-,C+
+UAL,2.28,Sell,A,B,D,B-,D
+UPS,2.95,Hold,A-,D-,D+,B+,C
+URI,4.81,Strong Buy,B-,B+,B,B,A+
+UNH,3.15,Hold,B+,C+,D+,D,A+
+UHS,1.39,Strong Sell,A+,C,C-,D+,D-
+VLO,3.59,Buy,A-,C,C,A-,C
+VEEV,3.36,Hold,D+,A,A-,C+,C-
+VTR,1.63,Sell,D,A+,D-,B,F
+VLTO,3.49,Hold,D,D+,B+,A,B+
+VRSN,3.49,Hold,D+,D,A+,A,C-
+VRSK,3.36,Hold,D,C,A+,B+,C-
+VZ,3.49,Hold,B,F,B,B-,A-
+VRTX,3.18,Hold,D,B+,A-,C,C-
+VRT,3.49,Hold,C,A+,A-,F,A
+VTRS,3.49,Hold,A,D,C-,B,A
+VICI,3.21,Hold,A-,C+,A-,D,C+
+V,3.49,Hold,F,A-,A+,A+,C+
+VST,2.07,Sell,A-,A,B+,F,F
+VMRK,1.89,Sell,D-,A,D+,B+,F
+VMC,3.28,Hold,D+,C,B,B,C+
+VYLR,1.28,Strong Sell,C,C-,C,NA,D
+WRB,2.08,Sell,B-,D-,D+,B,C-
+GWW,4.56,Strong Buy,D+,B-,B-,A,B+
+WAB,3.47,Hold,C,B+,C,B,C
+WMT,2.31,Sell,D+,B+,D,C+,C+
+DIS,4.78,Strong Buy,C+,B,C-,A+,A
+WM,3.33,Hold,C-,B-,B-,B,C-
+WAT,1.71,Sell,F,B-,D+,B,D+
+WEC,3.49,Hold,D-,B-,B,A,B-
+WFC,2.25,Sell,B,C-,C,D+,C+
+WELL,2.68,Hold,D-,A-,D+,A+,D+
+WST,3.49,Hold,D-,B-,B-,C+,B+
+WDC,4.65,Strong Buy,B-,A,A-,C+,B
+WY,1.12,Strong Sell,B,C-,F,D+,D-
+WSM,2.13,Sell,C+,C-,B,D+,C
+WMB,2.44,Sell,F,B+,B-,B-,D+
+WTW,2.97,Hold,C-,C-,C+,A-,C
+WDAY,1.86,Sell,B,C+,C,C,D+
+WYNN,1.28,Strong Sell,B,D+,C,C-,F
+XEL,3.87,Buy,C+,B+,C-,C+,A-
+XYL,1.55,Sell,A-,C-,C,D,C-
+YUM,3.39,Hold,C-,C,A,A-,F
+ZBRA,2.05,Sell,B,D+,C-,B-,C-
+ZBH,2.82,Hold,B+,D,C+,B-,C
+ZTS,2.91,Hold,B-,D-,A+,D+,B-
