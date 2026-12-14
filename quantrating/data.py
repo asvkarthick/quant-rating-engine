@@ -1,0 +1,332 @@
+"""Data layer: universes, yfinance downloads with a disk cache, snapshots, synthetic data.
+
+A raw record per ticker is plain JSON:
+  {"ticker", "fetched", "info": {...}, "close": {"dates": [...], "values": [...]},
+   "eps_trend": {period: {col: v}}, "eps_revisions": {...},
+   "earnings_estimate": {...}, "revenue_estimate": {...},
+   "revenue_annual": [newest..oldest], "ebitda_annual": [...]}
+"""
+import csv
+import io
+import json
+import math
+import os
+import sys
+import time
+import urllib.request
+import zlib
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime
+
+import numpy as np
+import pandas as pd
+
+from . import config as C
+
+
+def log(msg):
+    print(msg, file=sys.stderr, flush=True)
+
+
+def fnum(x):
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return float("nan")
+    return v if math.isfinite(v) else float("nan")
+
+
+# ---------------------------------------------------------------------------
+# Universes
+# ---------------------------------------------------------------------------
+def load_universe(market, path=None):
+    """DataFrame indexed by ticker with columns name, sector (canonical)."""
+    path = path or C.MARKETS[market]["universe"]
+    df = pd.read_csv(path)
+    df["ticker"] = [C.normalize_ticker(t, market) for t in df["ticker"]]
+    df["sector"] = df["sector"].map(lambda s: C.NSE_INDUSTRY_MAP.get(s, s))
+    return df.drop_duplicates("ticker").set_index("ticker")
+
+
+def _download_text(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def build_universe(market, source="index", out=None, per_industry=25):
+    """Refresh a universe file.
+
+    source="index": official index list (S&P 500 from the datasets repo on GitHub,
+                    Nifty 500 from niftyindices.com).
+    source="yahoo": every Yahoo industry's top companies (US: ~1,500-2,500 names).
+    """
+    out = out or C.MARKETS[market]["universe"]
+    rows = []
+    if source == "index":
+        text = _download_text(C.MARKETS[market]["universe_url"])
+        rd = csv.DictReader(io.StringIO(text))
+        for r in rd:
+            if market == "us":
+                rows.append((r["Symbol"].replace(".", "-"), r["Security"], r["GICS Sector"]))
+            else:
+                rows.append((r["Symbol"].strip() + ".NS", r["Company Name"].strip(),
+                             C.NSE_INDUSTRY_MAP.get(r["Industry"].strip(), r["Industry"].strip())))
+    elif source == "yahoo":
+        import yfinance as yf
+        for key, sector in C.YAHOO_SECTOR_MAP.items():
+            try:
+                inds = yf.Sector(key).industries
+            except Exception as e:  # noqa: BLE001
+                log(f"  sector {key}: {e}")
+                continue
+            for ind_key in list(inds.index):
+                try:
+                    tc = yf.Industry(ind_key).top_companies
+                except Exception:  # noqa: BLE001
+                    continue
+                if tc is None:
+                    continue
+                for sym, row in tc.head(per_industry).iterrows():
+                    sym = str(sym)
+                    if market == "in" and not sym.endswith((".NS", ".BO")):
+                        continue
+                    if market == "us" and "." in sym:
+                        continue
+                    rows.append((sym, str(row.get("name", sym)), sector))
+                time.sleep(0.2)
+    else:
+        raise ValueError(f"unknown source {source}")
+    seen, uniq = set(), []
+    for r in rows:
+        if r[0] not in seen:
+            seen.add(r[0])
+            uniq.append(r)
+    with open(out, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["ticker", "name", "sector"])
+        w.writerows(uniq)
+    log(f"Universe {market}: {len(uniq)} tickers -> {out}")
+    return out
+
+
+# ---------------------------------------------------------------------------
+# yfinance downloads
+# ---------------------------------------------------------------------------
+def _df_to_dict(df):
+    if df is None or not isinstance(df, pd.DataFrame) or df.empty:
+        return {}
+    return {str(i): {str(c): fnum(v) for c, v in row.items()} for i, row in df.iterrows()}
+
+
+def _stmt_row(df, names):
+    if df is None or not isinstance(df, pd.DataFrame) or df.empty:
+        return []
+    for n in names:
+        if n in df.index:
+            s = df.loc[n]
+            s = s[sorted(s.index, reverse=True)]
+            return [fnum(v) for v in s.values]
+    return []
+
+
+def fetch_fundamentals(ticker, light=False):
+    """Everything except prices for one ticker."""
+    import yfinance as yf
+    t = yf.Ticker(ticker)
+    rec = {"ticker": ticker, "fetched": datetime.now().isoformat(timespec="seconds")}
+    info = t.info or {}
+    rec["info"] = {k: info.get(k) for k in C.INFO_KEYS}
+    for attr in ("eps_trend", "eps_revisions", "earnings_estimate", "revenue_estimate"):
+        try:
+            rec[attr] = _df_to_dict(getattr(t, attr))
+        except Exception:  # noqa: BLE001
+            rec[attr] = {}
+    rec["revenue_annual"], rec["ebitda_annual"] = [], []
+    if not light:
+        try:
+            inc = t.income_stmt
+            rec["revenue_annual"] = _stmt_row(inc, ["Total Revenue", "Operating Revenue"])
+            rec["ebitda_annual"] = _stmt_row(inc, ["EBITDA", "Normalized EBITDA"])
+        except Exception:  # noqa: BLE001
+            pass
+    return rec
+
+
+def _cache_path(ticker):
+    d = os.path.join(C.CACHE_DIR, "fundamentals")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, ticker.replace("^", "_").replace("/", "_") + ".json")
+
+
+def load_fundamentals(tickers, max_age_days=1.0, workers=4, pause=0.25, light=False):
+    """Fundamentals for many tickers, re-using cached files younger than max_age_days."""
+    out = {}
+
+    def one(tk):
+        path = _cache_path(tk)
+        if os.path.exists(path) and (time.time() - os.path.getmtime(path)) < max_age_days * 86400:
+            with open(path) as f:
+                return tk, json.load(f)
+        for attempt in range(3):
+            try:
+                rec = fetch_fundamentals(tk, light=light)
+                if rec["info"].get("quoteType") or rec["info"].get("marketCap"):
+                    with open(path, "w") as f:
+                        json.dump(rec, f)
+                time.sleep(pause)
+                return tk, rec
+            except Exception as e:  # noqa: BLE001
+                msg = str(e)
+                wait = 30 * (attempt + 1) if "Too Many" in msg or "429" in msg else 3 * (attempt + 1)
+                log(f"  {tk}: attempt {attempt + 1} failed ({msg[:80]}); retry in {wait}s")
+                time.sleep(wait)
+        if os.path.exists(path):                       # stale cache beats nothing
+            with open(path) as f:
+                return tk, json.load(f)
+        return tk, None
+
+    done = 0
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        for tk, rec in ex.map(one, tickers):
+            done += 1
+            if rec:
+                out[tk] = rec
+            if done % 50 == 0:
+                log(f"  fundamentals {done}/{len(tickers)}")
+    return out
+
+
+def load_prices(tickers, period="2y", chunk=100):
+    """Adjusted closes for many tickers via batched yf.download -> {ticker: Series}."""
+    import yfinance as yf
+    out = {}
+    for i in range(0, len(tickers), chunk):
+        part = tickers[i:i + chunk]
+        for attempt in range(3):
+            try:
+                df = yf.download(part, period=period, auto_adjust=True, progress=False,
+                                 group_by="ticker", threads=True)
+                break
+            except Exception as e:  # noqa: BLE001
+                log(f"  prices chunk {i}: {e}; retrying")
+                time.sleep(20 * (attempt + 1))
+        else:
+            continue
+        for tk in part:
+            try:
+                s = df[tk]["Close"] if isinstance(df.columns, pd.MultiIndex) else df["Close"]
+                s = s.dropna()
+                if len(s):
+                    s.index = pd.to_datetime(s.index).tz_localize(None)
+                    out[tk] = s
+            except KeyError:
+                pass
+        log(f"  prices {min(i + chunk, len(tickers))}/{len(tickers)}")
+    return out
+
+
+def series_to_json(s):
+    return {"dates": [d.strftime("%Y-%m-%d") for d in s.index],
+            "values": [round(float(v), 4) for v in s.values]}
+
+
+def close_series(rec):
+    c = (rec or {}).get("close") or {}
+    if not c.get("values"):
+        return pd.Series(dtype=float)
+    return pd.Series(c["values"], index=pd.to_datetime(c["dates"])).sort_index()
+
+
+def fetch_market(tickers, benchmark, max_age_days=1.0, light=False, workers=4):
+    """Raw records for tickers + benchmark (prices always fresh)."""
+    tickers = list(dict.fromkeys(tickers))
+    log(f"Downloading prices for {len(tickers) + 1} tickers ...")
+    prices = load_prices(tickers + [benchmark])
+    log(f"Loading fundamentals for {len(tickers)} tickers (cache max age {max_age_days} d) ...")
+    fund = load_fundamentals(tickers, max_age_days=max_age_days, light=light, workers=workers)
+    raw = {}
+    for tk in tickers:
+        if tk in prices and tk in fund:
+            rec = dict(fund[tk])
+            rec["close"] = series_to_json(prices[tk])
+            raw[tk] = rec
+    if benchmark in prices:
+        raw[benchmark] = {"ticker": benchmark, "info": {"quoteType": "INDEX"},
+                          "close": series_to_json(prices[benchmark])}
+    missing = len(tickers) - (len(raw) - (benchmark in raw))
+    if missing:
+        log(f"  {missing} ticker(s) had no data and were skipped")
+    return raw
+
+
+# ---------------------------------------------------------------------------
+# Snapshots
+# ---------------------------------------------------------------------------
+def save_snapshot(raw, path):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(raw, f)
+
+
+def load_snapshot(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+# ---------------------------------------------------------------------------
+# Synthetic data (offline mode and tests)
+# ---------------------------------------------------------------------------
+def synthetic_record(ticker, sector="Information Technology", n_days=C.TD + 80, seed_day=None):
+    seed = zlib.crc32(ticker.encode())
+    r = np.random.default_rng(seed)
+    end = pd.Timestamp(seed_day or date.today())
+    idx = pd.bdate_range(end=end, periods=n_days)
+    drift, vol = r.uniform(-0.0008, 0.0015), r.uniform(0.008, 0.025)
+    # Prices continue deterministically so consecutive offline days look like history.
+    day_noise = np.random.default_rng(seed + idx[-1].toordinal()).normal(0, vol * 0.3, n_days)
+    px = r.uniform(30, 400) * np.exp(np.cumsum(r.normal(drift, vol, n_days) + day_noise * 0.05))
+    rev, g, margin = r.uniform(5e9, 3e11), r.uniform(-0.10, 0.40), r.uniform(-0.05, 0.45)
+    eps_now, up, dn = r.uniform(0.5, 12), int(r.integers(0, 15)), int(r.integers(0, 12))
+    eps90 = eps_now * (1 + r.uniform(-0.10, 0.10))
+    info = {
+        "shortName": f"{ticker} (synthetic)", "quoteType": "EQUITY", "sector": sector,
+        "sectorKey": "", "industry": "Synthetic", "marketCap": rev * r.uniform(1, 12),
+        "currentPrice": float(px[-1]), "forwardPE": float(r.uniform(-10, 60)),
+        "trailingPE": float(r.uniform(5, 70)), "pegRatio": None,
+        "trailingPegRatio": float(r.uniform(0.5, 4)), "enterpriseToEbitda": float(r.uniform(4, 45)),
+        "enterpriseToRevenue": float(r.uniform(0.5, 20)),
+        "priceToSalesTrailing12Months": float(r.uniform(0.5, 20)),
+        "priceToBook": float(r.uniform(0.8, 40)), "freeCashflow": rev * margin * 0.8,
+        "operatingCashflow": rev * margin, "totalRevenue": rev, "ebitda": rev * (margin + 0.08),
+        "revenueGrowth": g, "earningsGrowth": g * r.uniform(0.5, 2), "earningsQuarterlyGrowth": g,
+        "grossMargins": margin + 0.25, "ebitdaMargins": margin + 0.08, "operatingMargins": margin,
+        "profitMargins": margin * 0.8, "returnOnEquity": margin * r.uniform(0.5, 3),
+        "returnOnAssets": margin * r.uniform(0.2, 0.8), "beta": float(r.uniform(0.5, 1.8)),
+        "numberOfAnalystOpinions": int(r.integers(1, 50)), "recommendationMean": 2.0,
+    }
+    periods = ["0q", "+1q", "0y", "+1y"]
+    return {
+        "ticker": ticker, "fetched": "synthetic", "info": info,
+        "close": {"dates": [d.strftime("%Y-%m-%d") for d in idx],
+                  "values": [round(float(v), 4) for v in px]},
+        "eps_trend": {p: {"current": eps_now * (1 + i * 0.1), "7daysAgo": eps_now,
+                          "30daysAgo": eps_now * (1 + i * 0.1) * 0.99,
+                          "60daysAgo": eps90, "90daysAgo": eps90 * (1 + i * 0.1)}
+                      for i, p in enumerate(periods)},
+        "eps_revisions": {p: {"upLast7days": up // 2, "upLast30days": up,
+                              "downLast30days": dn, "downLast7Days": dn // 2} for p in periods},
+        "earnings_estimate": {p: {"avg": eps_now, "growth": g * r.uniform(0.5, 1.5)} for p in periods},
+        "revenue_estimate": {p: {"avg": rev, "growth": g * r.uniform(0.6, 1.2)} for p in periods},
+        "revenue_annual": [rev, rev / (1 + g), rev / (1 + g) ** 2, rev / (1 + g) ** 3],
+        "ebitda_annual": [rev * (margin + 0.08), rev / (1 + g) * (margin + 0.06)],
+    }
+
+
+def synthetic_market(universe, benchmark, as_of=None):
+    raw = {tk: synthetic_record(tk, row["sector"], seed_day=as_of) for tk, row in universe.iterrows()}
+    for tk, row in universe.iterrows():
+        raw[tk]["info"]["shortName"] = row["name"]
+    raw[benchmark] = synthetic_record(benchmark, "Index", seed_day=as_of)
+    raw[benchmark]["info"]["quoteType"] = "INDEX"
+    return raw
