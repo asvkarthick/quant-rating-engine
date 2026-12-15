@@ -230,11 +230,12 @@
       '<div id="pchart" class="pchart"><p class="sub">Loading price chart…</p></div>' +      /* NEW v2.2 */
       '<div class="fgrid">' + fcards + "</div>" +
       '<div id="kstats"></div>' +                                                               /* NEW v2.2 */
-      "<h3>Score history</h3>" + sparkline(d.hist.dates, d.hist.scores[r.t] || []) +
+      '<div id="qhist" class="qhist"><h3>Quant rating history</h3><p class="sub">Loading…</p></div>' +   /* CHANGED v2.3 */
       "<h3>Metrics</h3><p class=\"sub\">Percentile = 75% vs. sector peers + 25% vs. the whole market (100 = best).</p>" +
       '<table class="mt"><tr><th>Metric</th><th>Value</th><th>Percentile</th></tr>' + mrows + "</table>";
     showDrawer(t);
     loadChart(S.market, t);                                                                     /* NEW v2.2 */
+    loadHist(key(), t, d.hist.dates, d.hist.scores[t] || []);                                   /* NEW v2.3 */
   }
 
   function showDrawer(t) {                                             /* NEW (shared) */
@@ -277,7 +278,7 @@
       "<h3>Holdings quant</h3><p class=\"sub\">Weighted average Quant Score of the holdings: <b>" + (r.hs == null ? "–" : r.hs.toFixed(2)) +
       "</b> · " + (r.hc == null ? 0 : Math.round(r.hc * 100)) + "% of weight rated · " + r.hn + " holdings (" + esc(rule) + "). Click a holding to open its rating.</p>" +
       (hrows ? '<table class="ht"><tr><th>Holding</th><th>Weight</th><th>Score</th><th>Rating</th></tr>' + hrows + "</table>" : "") +
-      "<h3>Score history</h3>" + sparkline(d.hist.dates, d.hist.scores[r.t] || []) +
+      '<div id="qhist" class="qhist"><h3>Quant rating history</h3><p class="sub">Loading…</p></div>' +   /* CHANGED v2.3 */
       "<h3>Metrics</h3><p class=\"sub\">Percentile vs. the other ETFs of this market (100 = best).</p>" +
       '<table class="mt"><tr><th>Metric</th><th>Value</th><th>Percentile</th></tr>' + mrows + "</table>";
     Array.prototype.forEach.call(document.querySelectorAll("#detail tr.go"), function (tr) {
@@ -290,6 +291,7 @@
     });
     showDrawer(r.t);
     loadChart(S.market, r.t);                                                                   /* NEW v2.2 */
+    loadHist(key(), r.t, d.hist.dates, d.hist.scores[r.t] || []);                               /* NEW v2.3 */
   }
   function closeDrawerOnly() { $("drawer").classList.remove("open"); $("shade").classList.remove("open"); }
   function closeDetail() {
@@ -448,7 +450,126 @@
     }
     box.innerHTML = html;
   }
-  window.addEventListener("resize", function () { if ($("drawer").classList.contains("open")) drawChart(); });
+  window.addEventListener("resize", function () { if ($("drawer").classList.contains("open")) { drawChart(); drawHist(); } });
+
+  /* ---------- NEW v2.3: quant rating history (per-ticker file data/hist/<key>/<T>.js) ---------- */
+  var HS = {h: null, k: "", t: "", range: "All", onlyChanges: false, all: false};
+  var RRANK = {"Strong Sell": 1, "Sell": 2, "Hold": 3, "Buy": 4, "Strong Buy": 5};
+  var RCOL = {"Strong Buy": "#0b6e4f", "Buy": "#4f9d74", "Hold": "#c9971a", "Sell": "#d9682b", "Strong Sell": "#b3261e", "Not Rated": "#9aa5b1"};
+
+  function loadHist(k, t, fbDates, fbScores) {
+    window.QR_HIST = window.QR_HIST || {};
+    var id = k + ":" + t;
+    HS.k = k; HS.t = t; HS.h = null; HS.range = "All"; HS.onlyChanges = false; HS.all = false;
+    var done = function () {
+      if (HS.t !== t || !$("qhist")) return;
+      HS.h = window.QR_HIST[id] || null;
+      if (!HS.h) {                                   /* site built without history files: score-only fallback */
+        $("qhist").innerHTML = "<h3>Quant rating history</h3>" + sparkline(fbDates, fbScores);
+        return;
+      }
+      drawHist();
+    };
+    if (window.QR_HIST[id]) return done();
+    var s = document.createElement("script");
+    s.src = "data/hist/" + k + "/" + encodeURIComponent(safeName(t)) + ".js?v=" + encodeURIComponent(window.QR_BUILT || "");
+    s.onload = done; s.onerror = done;
+    document.body.appendChild(s);
+  }
+
+  function histRows() {                             /* points with data inside the selected range */
+    var h = HS.h, out = [], back = {"1M": 31, "3M": 92, "6M": 183, "1Y": 366}[HS.range];
+    var lastD = h.dates[h.dates.length - 1], lim = back ? new Date(new Date(lastD + "T00:00:00Z").getTime() - back * 864e5).toISOString().slice(0, 10) : "";
+    var prev = null;
+    h.dates.forEach(function (d, i) {
+      if (h.sc[i] == null && !h.r[i]) return;
+      var row = {d: d, sc: h.sc[i], r: h.r[i] || "Not Rated", g: (h.g[i] || "").split(","), prev: prev};
+      row.ev = !prev ? "First" : (prev.r === row.r ? "" : ((RRANK[row.r] || 0) > (RRANK[prev.r] || 0) ? "Upgrade" : "Downgrade"));
+      row.dg = prev ? row.g.map(function (x, j) { return x !== prev.g[j]; }) : row.g.map(function () { return false; });
+      prev = row;
+      if (!lim || d >= lim) out.push(row);
+    });
+    return out;
+  }
+
+  function drawHist() {
+    var box = $("qhist"); if (!box || !HS.h) return;
+    var h = HS.h, rows = histRows(), n = rows.length, fn = h.factors;
+    if (!n) { box.innerHTML = '<h3>Quant rating history</h3><p class="sub">No history in this range.</p>'; return; }
+    var last = rows[n - 1], first = rows[0];
+    var since = last, i0 = n - 1;
+    while (i0 > 0 && rows[i0 - 1].r === last.r) { i0--; } since = rows[i0];
+    var ups = rows.filter(function (x) { return x.ev === "Upgrade"; }).length, dns = rows.filter(function (x) { return x.ev === "Downgrade"; }).length;
+    var total = h.dates.filter(function (d, i) { return h.sc[i] != null || h.r[i]; }).length;
+    var btns = ["1M", "3M", "6M", "1Y", "All"].map(function (rg) { return '<button data-hr="' + rg + '"' + (rg === HS.range ? ' class="on"' : "") + ">" + rg + "</button>"; }).join("");
+    /* chart */
+    var W = Math.max(320, box.clientWidth || 580), H = 190, L = 30, R = 10, T = 10, B = 22;
+    var X = function (i) { return L + (W - L - R) * (n < 2 ? 0.5 : i / (n - 1)); };
+    var Y = function (v) { return T + (H - T - B) * (1 - (v - 1) / 4); };
+    var bands = [[4.5, 5, "Strong Buy"], [3.5, 4.5, "Buy"], [2.5, 3.5, "Hold"], [1.5, 2.5, "Sell"], [1, 1.5, "Strong Sell"]].map(function (b) {
+      return '<rect x="' + L + '" y="' + Y(b[1]) + '" width="' + (W - L - R) + '" height="' + (Y(b[0]) - Y(b[1])) + '" fill="' + RCOL[b[2]] + '" opacity=".08"/>' +
+        '<text x="' + (L + 4) + '" y="' + (Y(b[1]) + 11) + '" font-size="9.5" fill="' + RCOL[b[2]] + '" opacity=".9">' + b[2] + "</text>";
+    }).join("");
+    var axis = [1, 2, 3, 4, 5].map(function (v) { return '<text x="4" y="' + (Y(v) + 4) + '" font-size="10" fill="#5d6b78">' + v + "</text>"; }).join("");
+    var pts = rows.map(function (x, i) { return x.sc == null ? null : [X(i), Y(x.sc)]; });
+    var path = "", pen = false;
+    pts.forEach(function (p) { if (!p) { pen = false; return; } path += (pen ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1); pen = true; });
+    var dots = rows.map(function (x, i) {
+      if (x.sc == null) return "";
+      var p = pts[i], m = "";
+      if (x.ev === "Upgrade") m = '<path d="M' + p[0] + "," + (p[1] - 13) + " l5,8 l-10,0 z" + '" fill="#0b8a5a"/>';
+      if (x.ev === "Downgrade") m = '<path d="M' + p[0] + "," + (p[1] + 13) + " l5,-8 l-10,0 z" + '" fill="#d33a2c"/>';
+      return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + (n > 60 ? 2 : 3.2) + '" fill="' + RCOL[x.r] + '"/>' + m;
+    }).join("");
+    var xl = n > 1 ? '<text x="' + L + '" y="' + (H - 6) + '" font-size="10" fill="#5d6b78">' + fmtD(first.d) + "</text>" +
+      '<text x="' + (W - R) + '" y="' + (H - 6) + '" font-size="10" fill="#5d6b78" text-anchor="end">' + fmtD(last.d) + "</text>" : "";
+    var svg = '<svg id="hsvg" viewBox="0 0 ' + W + " " + H + '" width="100%" height="' + H + '">' + bands + axis + xl +
+      '<path d="' + path + '" fill="none" stroke="#14202b" stroke-width="1.5" opacity=".75"/>' + dots +
+      '<g id="hhov" style="display:none"><line id="hhl" y1="' + T + '" y2="' + (H - B) + '" stroke="#14202b" stroke-dasharray="2 2"/>' +
+      '<rect id="hhb" y="0" height="18" rx="3" fill="#14202b"/><text id="hht" y="13" fill="#fff" font-size="11" text-anchor="middle"></text></g>' +
+      '<rect id="hhz" x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + (H - T - B) + '" fill="transparent"/></svg>';
+    /* table (newest first) */
+    var list = rows.slice().reverse().filter(function (x) { return !HS.onlyChanges || x.ev || x.dg.some(Boolean); });
+    var shown = HS.all ? list : list.slice(0, 30);
+    var trs = shown.map(function (x) {
+      var dl = (x.prev && x.sc != null && x.prev.sc != null) ? +(x.sc - x.prev.sc).toFixed(2) : null;
+      var ev = x.ev === "Upgrade" ? '<span class="up">▲ Upgrade</span><br><small>from ' + esc(x.prev.r) + "</small>"
+             : x.ev === "Downgrade" ? '<span class="down">▼ Downgrade</span><br><small>from ' + esc(x.prev.r) + "</small>"
+             : x.ev === "First" ? '<span class="sub">first rating</span>' : "";
+      return '<tr class="' + (x.ev === "Upgrade" || x.ev === "Downgrade" ? "chg" : "") + '"><td>' + fmtD(x.d) + "</td><td>" + badge(x.r) + "</td>" +
+        '<td class="num">' + (x.sc == null ? "–" : x.sc.toFixed(2)) + '</td><td class="num">' +
+        (dl == null ? "" : '<span class="' + (dl > 0 ? "up" : dl < 0 ? "down" : "") + '">' + (dl > 0 ? "+" : "") + dl.toFixed(2) + "</span>") + "</td>" +
+        x.g.map(function (g, j) { return '<td class="gc' + (x.dg[j] ? " gchg" : "") + '"' + (x.dg[j] ? ' title="was ' + esc(x.prev.g[j]) + '"' : "") + ">" + chip(g) + "</td>"; }).join("") +
+        "<td>" + ev + "</td></tr>";
+    }).join("");
+    var AB = {value: "Val", growth: "Gro", profitability: "Pro", momentum: "Mom", revisions: "Rev",
+              expenses: "Exp", dividends: "Div", risk: "Risk", liquidity: "Liq", holdings: "Hold"};
+    var fh = fn.map(function (f) { return '<th class="gh" title="' + esc(FNAMES[f] || f) + '">' + esc(AB[f] || f) + "</th>"; }).join("");
+    box.innerHTML = '<div class="hs-top"><h3>Quant rating history</h3><div class="ch-rg">' + btns + "</div></div>" +
+      '<p class="sub">' + badge(last.r) + " since <b>" + fmtD(since.d) + "</b> (" + (n - i0) + " rating day" + (n - i0 === 1 ? "" : "s") + ") · score " +
+      (first.sc == null ? "–" : first.sc.toFixed(2)) + " → <b>" + (last.sc == null ? "–" : last.sc.toFixed(2)) + "</b> · " +
+      '<span class="up">' + ups + " upgrade" + (ups === 1 ? "" : "s") + '</span>, <span class="down">' + dns + " downgrade" + (dns === 1 ? "" : "s") + "</span> · " +
+      n + " of " + total + " dates</p>" + svg +
+      '<label class="hs-only"><input type="checkbox" id="honly"' + (HS.onlyChanges ? " checked" : "") + "> Only dates where the rating or a grade changed</label>" +
+      '<div class="tablewrap hs-tw"><table class="hst"><thead><tr><th>Date</th><th>Rating</th><th class="num">Score</th><th class="num">Δ</th>' + fh + "<th>Change</th></tr></thead><tbody>" +
+      (trs || '<tr><td colspan="12" class="sub">No changes in this range.</td></tr>') + "</tbody></table></div>" +
+      (list.length > shown.length ? '<div class="more"><button id="hall">Show all ' + list.length + " dates</button></div>" : "") +
+      '<p class="sub hs-note">Outlined grades changed vs. the previous date (hover to see the old grade). Ratings are saved by the nightly job in <code>history/' + esc(HS.k) + "/</code>.</p>";
+    Array.prototype.forEach.call(box.querySelectorAll("[data-hr]"), function (b) { b.onclick = function () { HS.range = b.dataset.hr; drawHist(); }; });
+    $("honly").onchange = function () { HS.onlyChanges = this.checked; drawHist(); };
+    if ($("hall")) $("hall").onclick = function () { HS.all = true; drawHist(); };
+    var hsvg = $("hsvg"), hz = $("hhz");
+    function mv(ev) {
+      var p = ev.touches ? ev.touches[0] : ev, rc = hsvg.getBoundingClientRect(), mx = (p.clientX - rc.left) * W / rc.width;
+      var i = Math.max(0, Math.min(n - 1, Math.round((mx - L) / (W - L - R) * (n - 1)))), x = rows[i];
+      var txt = fmtD(x.d) + " · " + x.r + " " + (x.sc == null ? "" : x.sc.toFixed(2)) + " · " + fn.map(function (f, j) { return (FNAMES[f] || f).slice(0, 3) + " " + x.g[j]; }).join(" ");
+      var cx = X(i), tw = txt.length * 5.9 + 14, tx = Math.max(L + tw / 2, Math.min(W - R - tw / 2, cx));
+      $("hhov").style.display = ""; $("hhl").setAttribute("x1", cx); $("hhl").setAttribute("x2", cx);
+      $("hhb").setAttribute("x", tx - tw / 2); $("hhb").setAttribute("width", tw); $("hht").setAttribute("x", tx); $("hht").textContent = txt;
+    }
+    hz.addEventListener("mousemove", mv); hz.addEventListener("touchmove", mv, {passive: true});
+    hz.addEventListener("mouseleave", function () { $("hhov").style.display = "none"; });
+  }
 
   /* ---------- wiring ---------- */
   function init() {

@@ -161,6 +161,11 @@ def build_site(out_dir="site", markets=("us", "in"), days=365, out_root=None,
             f.write(";\n")
         built.append(m)
         log(f"[site] {m}: {len(payload['rows'])} stocks, {len(payload['hist']['dates'])} history day(s)")
+        from .history import write_site_history                            # NEW v2.3
+        for etf in (False, True):
+            n = write_site_history(m, etf, os.path.join(out_dir, "data", "hist"), days, history_root)
+            if n:
+                log(f"[site] {m}{'_etf' if etf else ''}: {n} rating-history files")
         ep = etf_payload(m, out_root, history_root, days)                  # NEW
         if ep is not None:
             with open(os.path.join(out_dir, "data", f"{m}_etf.js"), "w") as f:

@@ -360,3 +360,96 @@ def test_build_charts_offline(tmp_path):
     assert p["intraday"]["days"][-1]["m"][0] == 555                # 09:15 IST
     etf_files = list((tmp_path / "charts" / "in").glob("*BEES*.js"))
     assert etf_files, "ETF chart files are written too"
+
+
+# ================================================================ NEW in v2.3: rating history
+from quantrating import history as HI
+
+
+def _write_hist(root, key, rows_by_date, factors):
+    d = root / key
+    d.mkdir(parents=True, exist_ok=True)
+    for date_, rows in rows_by_date.items():
+        pd.DataFrame([dict(ticker=t, quant_score=s, quant_rating=r,
+                           **{f"{f}_grade": g for f, g in zip(factors, gr)}) for t, s, r, gr in rows]
+                     ).to_csv(d / f"{date_}.csv", index=False)
+
+
+@pytest.fixture()
+def hist_root(tmp_path):
+    F = C.FACTOR_NAMES
+    _write_hist(tmp_path, "us", {
+        "2026-12-01": [("AAPL", 3.40, "Hold", "C,C,A,B,B".split(",")), ("MSFT", 4.60, "Strong Buy", "C,B,A,A,A".split(","))],
+        "2026-12-02": [("AAPL", 3.60, "Buy", "C,C,A,A-,B".split(",")), ("MSFT", 4.40, "Buy", "C,B,A,A,A".split(","))],
+        "2026-12-03": [("AAPL", 3.55, "Buy", "C,C,A,A-,B".split(",")), ("MSFT", 4.40, "Buy", "C,B,A,A,A".split(",")),
+                       ("NVDA", 3.0, "Hold", "B,A,A,D,C".split(","))],
+        "2026-12-10": [("AAPL", 3.10, "Hold", "C,C,A,C,B".split(","))],
+    }, F)
+    _write_hist(tmp_path, "us_etf", {
+        "2026-12-02": [("QQQ", 2.0, "Sell", ["C"] * 6)], "2026-12-03": [("QQQ", 2.6, "Hold", ["B"] + ["C"] * 5)]},
+        C.ETF_FACTOR_NAMES)
+    return tmp_path
+
+
+def test_ticker_history_events_and_grade_changes(hist_root):
+    df, market, etf, t = HI.ticker_history("AAPL", history_root=str(hist_root))
+    assert (market, etf, t) == ("us", False, "AAPL")
+    assert list(df.index) == ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-10"]
+    assert list(df["event"]) == ["First rating", "Upgrade", "", "Downgrade"]
+    assert df.at["2026-12-02", "changed_grades"] == "momentum B->A-"
+    assert df.at["2026-12-02", "score_change"] == pytest.approx(0.2)
+    df7, *_ = HI.ticker_history("AAPL", days=7, history_root=str(hist_root))     # window from latest date
+    assert list(df7.index) == ["2026-12-03", "2026-12-10"]
+    dfs, *_ = HI.ticker_history("AAPL", since="2026-12-02", until="2026-12-03", history_root=str(hist_root))
+    assert list(dfs.index) == ["2026-12-02", "2026-12-03"]
+
+
+def test_etf_history_detected(hist_root):
+    df, market, etf, t = HI.ticker_history("QQQ", history_root=str(hist_root))
+    assert etf and list(df["event"]) == ["First rating", "Upgrade"]
+    assert "holdings_grade" in df.columns and df.iloc[1]["changed_grades"] == "momentum C->B"
+
+
+def test_rating_changes_and_summary(hist_root):
+    ch = HI.rating_changes("us", days=None, history_root=str(hist_root))
+    got = {(r.date, r.ticker, r.event) for r in ch.itertuples()}
+    assert got == {("2026-12-02", "AAPL", "Upgrade"), ("2026-12-02", "MSFT", "Downgrade"),
+                   ("2026-12-10", "AAPL", "Downgrade")}
+    assert list(ch["date"])[0] == "2026-12-10"                               # newest first
+    summ = HI.rating_summary("us", history_root=str(hist_root))
+    assert summ.loc["2026-12-03", "Buy"] == 2 and summ.loc["2026-12-03", "Hold"] == 1
+
+
+def test_site_history_files(hist_root, tmp_path):
+    out = tmp_path / "site_hist"
+    assert HI.write_site_history("us", False, str(out), history_root=str(hist_root)) == 3
+    js = (out / "us" / "AAPL.js").read_text()
+    assert js.startswith('window.QR_HIST=window.QR_HIST||{};window.QR_HIST["us:AAPL"]=')
+    p = json.loads(js.split("=", 2)[2].rstrip(";\n"))
+    assert p["dates"] == ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-10"]
+    assert p["r"] == ["Hold", "Buy", "Buy", "Hold"] and p["g"][1] == "C,C,A,A-,B"
+    n = json.loads((out / "us" / "NVDA.js").read_text().split("=", 2)[2].rstrip(";\n"))
+    assert n["sc"] == [None, None, 3.0, None]                               # gaps stay aligned to dates
+    assert HI.write_site_history("us", True, str(out), history_root=str(hist_root)) == 1
+
+
+def test_cli_history(hist_root, capsys, monkeypatch):
+    monkeypatch.setattr(HI, "default_root", lambda: str(hist_root))
+    cli(["history", "AAPL", "--all", "--changes-only"])
+    out = capsys.readouterr().out
+    assert "AAPL (United States stock)" in out and "Upgrade" in out and "Downgrade" in out
+    assert "1 upgrade(s), 1 downgrade(s)" in out
+    cli(["history", "--market", "us", "--all"])
+    out = capsys.readouterr().out
+    assert "1 upgrade(s), 2 downgrade(s)" in out and "MSFT" in out
+    cli(["history", "--market", "us", "--summary", "--all"])
+    assert "avg_score" in capsys.readouterr().out
+
+
+def test_build_site_writes_history_files(tmp_path):
+    out, hist, site = tmp_path / "out", tmp_path / "hist", tmp_path / "site"
+    for d in ("2026-12-10", "2026-12-11"):
+        E.run_nightly("in", offline=True, as_of=d, limit=15, out_root=str(out), history_root=str(hist))
+    W.build_site(str(site), markets=["in"], out_root=str(out), history_root=str(hist))
+    files = list((site / "data" / "hist" / "in").glob("*.js"))
+    assert len(files) >= 15 and (site / "data" / "hist" / "in_etf").exists()

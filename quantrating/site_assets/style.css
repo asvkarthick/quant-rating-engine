@@ -105,3 +105,17 @@ th.gh,td.gc{text-align:center;padding-left:4px;padding-right:4px}
 .kt td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 .kt tr:last-child td{border-bottom:0}.kdiv{max-width:320px}.kdh{margin:12px 0 2px;font-size:13px}
 @media (max-width:760px){.kgrid{grid-template-columns:1fr}}
+
+/* NEW v2.3: quant rating history panel */
+.qhist{border:1px solid var(--line);border-radius:12px;padding:6px 12px 10px;margin:14px 0;background:#fff}
+.hs-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
+.hs-top h3{margin:8px 0 4px}
+#hsvg{display:block;margin:4px 0 6px;touch-action:pan-y}
+.hs-only{font-size:12.5px;color:var(--muted);display:inline-flex;gap:6px;align-items:center;margin:4px 0}
+.hs-tw{max-height:420px;border-radius:8px}
+.hst{font-size:12.5px}.hst td,.hst th{padding:5px 6px}
+.hst tr.chg td{background:#fffaf0}
+.hst td.gchg .g{outline:2px solid #1f5fa8;outline-offset:1px}
+.hs-note{font-size:11.5px;margin-top:6px}
+.hst td:last-child{white-space:normal;min-width:96px}.hst th{position:sticky;top:0}
+.hst .g{min-width:24px;font-size:11px;padding:1px 3px}.hst td.gc{padding-left:2px;padding-right:2px}

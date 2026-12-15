@@ -18,6 +18,7 @@ from .engine import (OUT_ROOT, compare_with_sa, rate_etf_list, rate_market, run_
                      write_report)
 from .site import build_site
 from .charts import build_charts                                     # NEW v2.2
+from . import history as H                                           # NEW v2.3
 
 
 def cmd_rate(a):
@@ -105,6 +106,59 @@ def cmd_charts(a):                                                  # NEW v2.2
         build_charts(m, a.out, offline=a.offline, limit=a.limit)
 
 
+def cmd_history(a):                                                  # NEW v2.3
+    def window(default):                       # --all = everything; else --days, else the default
+        return None if a.all else (a.days or default)
+    pd.set_option("display.width", 220)
+    pd.set_option("display.max_columns", 30)
+    pd.set_option("display.max_rows", 500)
+    if a.tickers:
+        frames = []
+        for tk in a.tickers:
+            df, market, etf, t = H.ticker_history(tk, days=window(30), since=a.since, until=a.until,
+                                                  market=a.market, etf=True if a.etf else None)
+            kind = "ETF" if etf else "stock"
+            if df.empty:
+                print(f"\n{t}: no history found in history/{H.history_key(market, etf)}/ "
+                      f"(dates available: {', '.join(H.available_dates(market, etf)[-5:]) or 'none'})")
+                continue
+            n_up = int((df["event"] == "Upgrade").sum())
+            n_dn = int((df["event"] == "Downgrade").sum())
+            first, last = df.iloc[0], df.iloc[-1]
+            print(f"\n=== {t} ({C.MARKETS[market]['name']} {kind}) · {len(df)} dates "
+                  f"{df.index[0]} -> {df.index[-1]} ===")
+            print(f"Rating {first['quant_rating']} ({first['quant_score']:.2f}) -> {last['quant_rating']} "
+                  f"({last['quant_score']:.2f}) · {n_up} upgrade(s), {n_dn} downgrade(s)")
+            show = df[(df["event"] != "") | (df["changed_grades"] != "")] if a.changes_only else df
+            print(show.fillna("").to_string())
+            frames.append(df.assign(ticker=t))
+        if a.csv and frames:
+            pd.concat(frames).to_csv(a.csv)
+            print(f"\nSaved: {a.csv}")
+        return
+    market = a.market or "us"
+    if a.summary:
+        tab = H.rating_summary(market, a.etf, days=window(30), since=a.since, until=a.until)
+        print(f"\n=== Rating distribution · {C.MARKETS[market]['name']} {'ETFs' if a.etf else 'stocks'} ===")
+        print(tab.to_string() if not tab.empty else "no history yet")
+        if a.csv and not tab.empty:
+            tab.to_csv(a.csv)
+        return
+    days = window(7)
+    ch = H.rating_changes(market, a.etf, days=days, since=a.since, until=a.until)
+    print(f"\n=== Rating changes · {C.MARKETS[market]['name']} {'ETFs' if a.etf else 'stocks'} · "
+          f"{'since ' + a.since if a.since else ('all dates' if days is None else 'last ' + str(days) + ' days')} ===")
+    if ch.empty:
+        print("no rating changes in this window "
+              f"(dates available: {', '.join(H.available_dates(market, a.etf)[-6:]) or 'none'})")
+        return
+    print(f"{int((ch['event'] == 'Upgrade').sum())} upgrade(s), {int((ch['event'] == 'Downgrade').sum())} downgrade(s)")
+    print(ch.to_string(index=False))
+    if a.csv:
+        ch.to_csv(a.csv, index=False)
+        print(f"\nSaved: {a.csv}")
+
+
 def cmd_universe(a):
     build_universe(a.market, source=a.source, out=a.out, per_industry=a.per_industry)
 
@@ -156,6 +210,23 @@ def main(argv=None):
     ch.add_argument("--offline", action="store_true", help="synthetic prices (demo)")
     ch.add_argument("--limit", type=int, help="only the first N stocks (testing)")
     ch.set_defaults(func=cmd_charts)
+
+    h = sub.add_parser("history", help="NEW: rating history of tickers, or rating changes of a market",
+                       description="Examples:  history AAPL MSFT --days 30 | history QQQ --changes-only | "
+                                   "history --market us --days 7 (all upgrades/downgrades) | "
+                                   "history --market in --summary")
+    h.add_argument("tickers", nargs="*", help="tickers (stocks or ETFs); omit to list a market's rating changes")
+    h.add_argument("--market", choices=list(C.MARKETS), help="market for --changes/--summary (default us)")
+    h.add_argument("--etf", action="store_true", help="ETF history (auto-detected for ETF tickers)")
+    h.add_argument("--days", type=int, help="look back N calendar days from the latest date "
+                                            "(default 30 for tickers/--summary, 7 for market changes)")
+    h.add_argument("--all", action="store_true", help="the whole history")
+    h.add_argument("--since", help="start date YYYY-MM-DD (overrides --days)")
+    h.add_argument("--until", help="end date YYYY-MM-DD")
+    h.add_argument("--changes-only", action="store_true", help="only dates where the rating or a grade changed")
+    h.add_argument("--summary", action="store_true", help="count of each rating per date")
+    h.add_argument("--csv", help="also save the result to a CSV file")
+    h.set_defaults(func=cmd_history)
 
     u = sub.add_parser("universe", help="refresh a universe file")
     u.add_argument("--market", required=True, choices=list(C.MARKETS))
