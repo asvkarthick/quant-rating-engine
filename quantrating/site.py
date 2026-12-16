@@ -27,6 +27,27 @@ def _num(v, nd=4):
     return round(f, nd)
 
 
+def _vol_fields(r):
+    """NEW v2.4: volatility fields for a table row: v = 1y vol, v20 = 20d vol,
+    vp = 20d-vol percentile in own history, vr = regime (Calm/Normal/Elevated/Extreme)."""
+    get = r.get if hasattr(r, "get") else (lambda k, d=None: d)
+    reg = get("vol_regime")
+    return {"v": _num(get("vol_1y"), 4), "v20": _num(get("hv_20d"), 4),
+            "vp": _num(get("hv20_pct"), 0), "vr": reg if isinstance(reg, str) else ""}
+
+
+def _earn_fields(r):
+    """NEW v2.5: ne = next earnings date (YYYY-MM-DD), et = BMO/AMC/DMH, ee = 1 if the date is estimated."""
+    get = r.get if hasattr(r, "get") else (lambda k, d=None: d)
+    ne = get("next_earnings")
+    if not isinstance(ne, str) or len(ne) != 10:
+        return {}
+    et = get("earn_timing")
+    ee = get("earn_date_est")
+    return {"ne": ne, "et": et if isinstance(et, str) else "",
+            "ee": 1 if ee is True or str(ee) == "True" else (0 if ee is False or str(ee) == "False" else None)}
+
+
 def load_history(market, days=365, history_root=None):
     files = sorted(glob.glob(os.path.join(history_root or HISTORY_ROOT, market, "*.csv")))[-days:]
     frames = {}
@@ -72,6 +93,7 @@ def market_payload(market, out_root=None, history_root=None, days=365):
         rows.append({
             "t": tk, "n": str(r["name"]), "s": str(r["sector"]),
             "x": str(r["indices"]) if "indices" in r and isinstance(r["indices"], str) else "",  # NEW
+            **_vol_fields(r), **_earn_fields(r),                                              # NEW v2.4 / v2.5
             "i": "" if pd.isna(r.get("industry")) else str(r.get("industry")),
             "px": _num(r["price"], 2), "mc": _num(r["market_cap"], 0),
             "sc": _num(r["quant_score"], 2), "r": rating,
@@ -129,6 +151,7 @@ def etf_payload(market, out_root=None, history_root=None, days=365):
             "g": [str(r[f + "_grade"]) if isinstance(r[f + "_grade"], str) else "NA"
                   for f in C.ETF_FACTOR_NAMES],
             "fp": [_num(r[f], 1) for f in C.ETF_FACTOR_NAMES],
+            **_vol_fields(r),                                                                   # NEW v2.4
             "hs": _num(h.get("score"), 2), "hc": _num(h.get("coverage"), 3),
             "hn": h.get("n", 0), "hr": h.get("rule", ""), "h": h.get("top", []),
             "ps": p_score, "pr": p_rating,

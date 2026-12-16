@@ -3,6 +3,8 @@
   rate      rate one or more tickers (US and/or India) against their sector universe
   nightly   rate a whole market universe and append to history/ (used by GitHub Actions)
   site      build the static website from outputs/ and history/
+  earnings  NEW v2.5: next earnings date + last 8 quarters of EPS estimate vs actual,
+            or the upcoming earnings calendar of a market
   universe  refresh a universe file (S&P 500, Nifty 500 or Yahoo industries)
 """
 import argparse
@@ -19,6 +21,7 @@ from .engine import (OUT_ROOT, compare_with_sa, rate_etf_list, rate_market, run_
 from .site import build_site
 from .charts import build_charts                                     # NEW v2.2
 from . import history as H                                           # NEW v2.3
+from . import earnings as EA                                         # NEW v2.5
 
 
 def cmd_rate(a):
@@ -43,7 +46,8 @@ def cmd_rate(a):
     out = a.out or os.path.join(OUT_ROOT, "rate")
     os.makedirs(out, exist_ok=True)
     results, all_res = [], []
-    cols = ["sector", "quant_rating", "quant_score"] + [f + "_grade" for f in C.FACTOR_NAMES] + ["cap_reason"]
+    cols = (["sector", "quant_rating", "quant_score"] + [f + "_grade" for f in C.FACTOR_NAMES]
+            + ["vol_1y", "vol_regime", "next_earnings", "cap_reason"])     # CHANGED v2.4/v2.5
     for m, targets in by_market.items():
         snap = a.save_snapshot.replace(".json", f"_{m}.json") if a.save_snapshot else None
         snap_in = a.snapshot.replace(".json", f"_{m}.json") if a.snapshot and len(by_market) > 1 else a.snapshot
@@ -103,7 +107,8 @@ def cmd_site(a):
 
 def cmd_charts(a):                                                  # NEW v2.2
     for m in a.market:
-        build_charts(m, a.out, offline=a.offline, limit=a.limit)
+        build_charts(m, a.out, offline=a.offline, limit=a.limit, iv=a.iv,
+                     earnings=not a.no_earnings, earnings_max_age=a.earnings_max_age)
 
 
 def cmd_history(a):                                                  # NEW v2.3
@@ -159,6 +164,64 @@ def cmd_history(a):                                                  # NEW v2.3
         print(f"\nSaved: {a.csv}")
 
 
+def cmd_earnings(a):                                                 # NEW v2.5
+    from datetime import date
+    from .charts import TZ, download_frames, synthetic_frames
+    from .data import load_fundamentals, synthetic_record
+    today = pd.Timestamp(a.as_of or date.today()).normalize()
+    if not a.tickers:                                   # upcoming earnings calendar of a market
+        market = a.market or "us"
+        p = os.path.join(OUT_ROOT, market, "latest_ratings.csv")
+        if not os.path.exists(p):
+            sys.exit(f"{p} not found - run `python -m quantrating nightly --market {market}` first")
+        res = pd.read_csv(p, index_col=0)
+        if "next_earnings" not in res.columns:
+            sys.exit(f"{p} has no earnings dates yet - it was made before v2.5; run nightly again")
+        d = pd.to_datetime(res["next_earnings"], errors="coerce")
+        res = res.assign(date=d.dt.strftime("%Y-%m-%d"), day=d.dt.strftime("%a"),
+                         days=(d - today).dt.days)
+        up = res[(res["days"] >= 0) & (res["days"] <= a.days)].sort_values(["days", "quant_score"],
+                                                                         ascending=[True, False])
+        up = up.assign(when=up["earn_timing"].fillna("").map(lambda x: EA.TIMING_LABEL.get(x, "")),
+                       estimated=up["earn_date_est"].map({True: "yes", False: "no", "True": "yes", "False": "no"}).fillna(""))
+        cols = ["date", "day", "days", "when", "estimated", "name", "sector", "quant_rating", "quant_score"]
+        print(f"\n=== Upcoming earnings · {C.MARKETS[market]['name']} · next {a.days} days from {today.date()} "
+              f"· {len(up)} stock(s) ===")
+        with pd.option_context("display.width", 220, "display.max_rows", 500, "display.max_colwidth", 30):
+            print(up[cols].to_string() if len(up) else "none in this window")
+        if a.csv and len(up):
+            up[cols].to_csv(a.csv)
+            print(f"\nSaved: {a.csv}")
+        return
+    by_m = {}
+    for t in a.tickers:
+        m = a.market or C.market_of(t)
+        by_m.setdefault(m, []).append(C.normalize_ticker(t, m))
+    reps = []
+    for m, tks in by_m.items():
+        cur = C.MARKETS[m]["currency"]
+        if a.offline:
+            fund = {t: synthetic_record(t, seed_day=today) for t in tks}
+            raws = {t: EA.synthetic_raw(t, today, eps_hint=fund[t]["info"]["currentPrice"] /
+                                        max(fund[t]["info"]["trailingPE"], 5), quarters=a.quarters) for t in tks}
+            closes = {t: synthetic_frames(t, fund[t]["info"]["currentPrice"], TZ[m], today)[0]["Close"] for t in tks}
+        else:
+            fund = load_fundamentals(tks, max_age_days=1.0)
+            raws = EA.load_earnings(tks, quarters=a.quarters, today=today, refresh=a.refresh)
+            frames = download_frames(tks, "3y", "1d")
+            closes = {t: f["Close"].tz_localize(None) if f.index.tz is not None else f["Close"] for t, f in frames.items()}
+        for t in tks:
+            info = (fund.get(t) or {}).get("info") or {}
+            rep = EA.build_report(t, raws.get(t), close=closes.get(t), info=info,
+                                  fund_rec=None if a.offline else fund.get(t),
+                                  quarters=a.quarters, today=today)
+            reps.append(rep)
+            print("\n" + EA.format_report(rep, cur))
+    if a.csv:
+        EA.report_frame(reps).to_csv(a.csv, index=False)
+        print(f"\nSaved: {a.csv}")
+
+
 def cmd_universe(a):
     build_universe(a.market, source=a.source, out=a.out, per_industry=a.per_industry)
 
@@ -209,7 +272,26 @@ def main(argv=None):
                     help="output folder (default site/data/charts; run after `site`)")
     ch.add_argument("--offline", action="store_true", help="synthetic prices (demo)")
     ch.add_argument("--limit", type=int, help="only the first N stocks (testing)")
+    ch.add_argument("--iv", action="store_true",
+                    help="NEW v2.4: add 30-day implied volatility from option chains (US stocks; +2 requests each)")
+    ch.add_argument("--no-earnings", action="store_true",
+                    help="NEW v2.5: skip earnings dates / EPS history (saves ~2 requests per stock)")
+    ch.add_argument("--earnings-max-age", type=float, default=20,
+                    help="NEW v2.5: reuse cached earnings data younger than N hours (default 20)")
     ch.set_defaults(func=cmd_charts)
+
+    e = sub.add_parser("earnings", help="NEW v2.5: earnings dates and EPS estimate vs actual",
+                       description="Examples:  earnings AAPL NVDA | earnings RELIANCE.NS --quarters 8 | "
+                                   "earnings --market us --days 14 (upcoming calendar from the nightly results)")
+    e.add_argument("tickers", nargs="*", help="stocks; omit to list a market's upcoming reports")
+    e.add_argument("--market", choices=list(C.MARKETS), help="market for the calendar (default us)")
+    e.add_argument("--quarters", type=int, default=8, help="reported quarters to show (default 8)")
+    e.add_argument("--days", type=int, default=14, help="calendar window in days (default 14)")
+    e.add_argument("--as-of", help="treat this date as today (YYYY-MM-DD)")
+    e.add_argument("--refresh", action="store_true", help="ignore the earnings cache")
+    e.add_argument("--offline", action="store_true", help="synthetic data (demo)")
+    e.add_argument("--csv", help="also save the result to a CSV file")
+    e.set_defaults(func=cmd_earnings)
 
     h = sub.add_parser("history", help="NEW: rating history of tickers, or rating changes of a market",
                        description="Examples:  history AAPL MSFT --days 30 | history QQQ --changes-only | "

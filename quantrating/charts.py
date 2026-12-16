@@ -26,6 +26,8 @@ import pandas as pd
 
 from . import config as C
 from .data import _cache_path, fnum, load_etf_universe, load_universe, log
+from . import volatility as V                                       # NEW v2.4
+from . import earnings as EA                                        # NEW v2.5
 
 TZ = {"us": "America/New_York", "in": "Asia/Kolkata"}
 
@@ -302,6 +304,56 @@ def compute_stats(kind, info, daily, intraday_frame, divs, cur, extra=None):
             {"h": "Dividends", "rows": dividends}, {"h": "Analysts", "rows": analysts}]
 
 
+VOL_KEYS = ["vol_1y", "hv_20d", "hv_60d", "downside_dev_1y", "max_dd_1y", "beta_1y",
+            "hv20_pct", "vol_regime", "vol_sector_pct"]
+
+
+def _ord(x):
+    n = int(round(x)); suf = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suf}"
+
+
+def volatility_section(daily, info, nightly, cur, kind, iv=float("nan")):
+    """NEW v2.4: rows for the Volatility card + data for its badge and sparkline.
+
+    `nightly` holds the engine's own values (outputs/<m>/latest_ratings.csv): they drive the
+    table column and regime, so the card shows the same numbers. Missing ones are computed
+    here from the 5-year daily closes."""
+    nightly = {k: v for k, v in (nightly or {}).items() if v is not None and v == v and v != ""}
+    close = daily["Close"].dropna()
+    local = V.close_vol_metrics(close)
+    vals = {**local, **nightly}
+    o = V.ohlc_vol_metrics(daily)
+    price = float(close.iloc[-1]) if len(close) else float("nan")
+    sig = fnum(vals.get("vol_1y"))
+    beta_v = fnum(info.get("beta3Year" if kind == "etf" else "beta"))
+    beta_txt = _num(beta_v) if not math.isnan(beta_v) else _num(vals.get("beta_1y"))
+    if not math.isnan(beta_v) and not math.isnan(fnum(vals.get("beta_1y"))):
+        beta_txt += f" (1y calc. {_num(vals.get('beta_1y'))})"
+    pct, pct5 = fnum(vals.get("hv20_pct")), fnum(o["hv20_pct_5y"])
+    reg = vals.get("vol_regime") or V.regime(pct)
+    em_w, em_m = V.expected_move(price, sig, 5), V.expected_move(price, sig, 21)
+    rows = [["HV 20d · 60d · 1y",
+             f"{_pct(vals.get('hv_20d'), 1)} · {_pct(vals.get('hv_60d'), 1)} · {_pct(sig, 1)}"],
+            ["Parkinson · G–K 20d", f"{_pct(o['parkinson_20d'], 1)} · {_pct(o['garman_klass_20d'], 1)}"],
+            ["ATR (14d)", "–" if math.isnan(o["atr_14d"]) else f"{_money(o['atr_14d'], cur)} · {_pct(o['atr_pct_14d'], 2)}"],
+            ["Downside deviation (1y)", _pct(vals.get("downside_dev_1y"), 1)],
+            ["Max drawdown (1y)", _pct(vals.get("max_dd_1y"), 1)],
+            ["Beta", beta_txt],
+            ["20-day vol percentile", ("–" if math.isnan(pct) else f"{_ord(pct)} (2y)")
+             + ("" if math.isnan(pct5) else f" · {_ord(pct5)} (5y)")],
+            ["Exp. move ±1σ 1W · 1M",
+             "–" if math.isnan(em_w) else f"±{_money(em_w, cur)} · ±{_money(em_m, cur)}"]]
+    if kind == "stock" and not math.isnan(fnum(vals.get("vol_sector_pct"))):
+        rows.insert(6, ["Vol rank in sector", f"{_ord(fnum(vals['vol_sector_pct']))} pct (100 = most volatile)"])
+    if not math.isnan(fnum(iv)):
+        rows.insert(1, ["Implied vol 30d (ATM)", f"{_pct(iv, 1)} (IV − HV1y {(iv - sig) * 100:+.1f} pts)"])
+    meta = {"regime": reg, "pct": None if math.isnan(pct) else round(pct, 1),
+            "pct5y": None if math.isnan(pct5) else round(pct5, 1), "series": o["hv20_series"],
+            "hv1y": None if math.isnan(sig) else round(sig, 4)}
+    return rows, meta
+
+
 # ---------------------------------------------------------------------------
 # Synthetic data (offline demo / tests)
 # ---------------------------------------------------------------------------
@@ -364,7 +416,8 @@ def _synthetic_info(t, res, out_root, market):
 # ---------------------------------------------------------------------------
 # Main entry
 # ---------------------------------------------------------------------------
-def build_charts(market, out_dir, offline=False, limit=None, out_root=None, as_of=None):
+def build_charts(market, out_dir, offline=False, limit=None, out_root=None, as_of=None, iv=False,
+                 earnings=True, earnings_max_age=20):
     """Write data/charts/<market>/<ticker>.js for every stock and ETF of `market`."""
     from .engine import OUT_ROOT
     out_root = out_root or OUT_ROOT
@@ -411,6 +464,20 @@ def build_charts(market, out_dir, offline=False, limit=None, out_root=None, as_o
         monthly = download_frames(tickers, "max", "1mo")
         intra = download_frames(tickers, "5d", "5m")
 
+    # NEW v2.5: earnings dates + EPS history for stocks (cached in .cache/earnings/)
+    earn_raw = {}
+    if earnings and stocks:
+        if offline:
+            for t in stocks:
+                info0 = _synthetic_info(t, res, out_root, market)
+                pe = fnum(info0.get("trailingPE"))
+                px0 = fnum(res["latest_ratings.csv"].at[t, "price"]) if "latest_ratings.csv" in res and t in res["latest_ratings.csv"].index else float("nan")
+                earn_raw[t] = EA.synthetic_raw(t, as_of, eps_hint=px0 / pe if pe and pe > 0 else None)
+        else:
+            log(f"[charts:{market}] earnings dates + EPS history for {len(stocks)} stocks ...")
+            earn_raw = EA.load_earnings(stocks, max_age_hours=earnings_max_age)
+    n_earn = 0
+
     od = os.path.join(out_dir, market)
     os.makedirs(od, exist_ok=True)
     n_ok = 0
@@ -437,6 +504,32 @@ def build_charts(market, out_dir, offline=False, limit=None, out_root=None, as_o
                 extra["holdings_text"] = f"{h.get('n', 0)} holdings, {fnum(h.get('coverage')) * 100:.0f}% of weight rated"
         else:
             extra = {"sector": uni.at[t, "sector"] if t in uni.index else ""}
+        # NEW v2.4: volatility card (nightly values + OHLC-based measures)
+        src = res.get("etf_ratings.csv" if is_etf else "latest_ratings.csv")
+        nightly = {k: src.at[t, k] for k in VOL_KEYS if src is not None and t in src.index and k in src.columns}
+        iv_val = float("nan")
+        if iv and market == "us" and not offline and not is_etf:
+            try:
+                iv_val = V.implied_vol_30d(t)
+            except Exception:  # noqa: BLE001
+                pass
+        vol_rows, vol_meta = volatility_section(d, info, nightly, cur, "etf" if is_etf else "stock", iv_val)
+        stats = compute_stats("etf" if is_etf else "stock", info, d, intra.get(t), divs, cur, extra)
+        stats.insert(1, {"h": "Volatility", "rows": vol_rows})
+        earn = None                                                     # NEW v2.5
+        if not is_etf and t in earn_raw:
+            info_e = info if not offline else {**info, **EA.synthetic_info_fields(t, as_of or d.index[-1])}
+            rep = EA.build_report(t, earn_raw[t], close=d["Close"], info=info_e,
+                                  fund_rec=None if offline else info_rec, today=as_of or None)
+            earn = EA.to_payload(rep)
+            if earn:
+                n_earn += 1
+                nx = rep.get("next") or {}
+                for sec in stats:                                       # keep "Next earnings" in step
+                    for row in sec["rows"]:
+                        if row[0] == "Next earnings" and nx.get("date"):
+                            row[1] = pd.Timestamp(nx["date"]).strftime("%b %d, %Y") + \
+                                (" (est.)" if nx.get("estimated") else "")
         payload = {
             "t": t, "cur": cur, "kind": "etf" if is_etf else "stock",
             "asof": d.index[-1].strftime("%Y-%m-%d"),
@@ -444,12 +537,15 @@ def build_charts(market, out_dir, offline=False, limit=None, out_root=None, as_o
             "monthly": encode_monthly(monthly[t]["Close"]) if t in monthly else None,
             "intraday": encode_intraday(intra.get(t), d["Close"], tz),
             "divs": divs[-12:],
-            "stats": compute_stats("etf" if is_etf else "stock", info, d, intra.get(t), divs, cur, extra),
+            "stats": stats,
+            "vol": vol_meta,                                            # NEW v2.4
+            "earn": earn,                                               # NEW v2.5
         }
         with open(os.path.join(od, safe_name(t) + ".js"), "w") as f:
             f.write("window.QR_CHART=window.QR_CHART||{};window.QR_CHART[%s]=" % json.dumps(t))
             json.dump(payload, f, separators=(",", ":"))
             f.write(";\n")
         n_ok += 1
-    log(f"[charts:{market}] wrote {n_ok}/{len(tickers)} chart files to {od}")
+    log(f"[charts:{market}] wrote {n_ok}/{len(tickers)} chart files to {od}"
+        + (f" ({n_earn} with earnings)" if earnings else ""))
     return n_ok

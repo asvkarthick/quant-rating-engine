@@ -426,6 +426,8 @@ def synthetic_record(ticker, sector="Information Technology", n_days=C.TD + 80, 
         "returnOnAssets": margin * r.uniform(0.2, 0.8), "beta": float(r.uniform(0.5, 1.8)),
         "numberOfAnalystOpinions": int(r.integers(1, 50)), "recommendationMean": 2.0,
     }
+    from .earnings import synthetic_info_fields                     # NEW v2.5: next earnings date
+    info.update({k: v for k, v in synthetic_info_fields(ticker, end).items() if not k.startswith("_")})
     periods = ["0q", "+1q", "0y", "+1y"]
     return {
         "ticker": ticker, "fetched": "synthetic", "info": info,

@@ -29,6 +29,7 @@ from . import config as C
 from .data import close_series, fnum, log
 from .metrics import price_metrics
 from .scoring import _rank_pct, to_grade, to_rating
+from .volatility import close_vol_metrics                 # NEW v2.4
 
 
 # ---------------------------------------------------------------------------
@@ -71,6 +72,9 @@ def etf_metric_row(rec, bench):
     out = {k: m[k] for k in ("ret_1m", "ret_3m", "ret_6m", "ret_12m", "px_vs_sma50",
                              "px_vs_sma200", "vol_1y")}
     out["max_dd_1y"] = max_drawdown(close)
+    vm = close_vol_metrics(close, bench)                  # NEW v2.4: same volatility set as stocks
+    out.update({k: vm[k] for k in ("hv_20d", "hv_60d", "downside_dev_1y", "beta_1y",
+                                   "hv20_pct", "vol_regime")})
     out["beta_3y"] = fnum(info.get("beta3Year"))
     out["expense_ratio"] = expense_ratio(rec)
     out["div_yield"] = dividend_yield(rec)
@@ -198,6 +202,10 @@ def score_etfs(mt, weights=None):
     weights = weights or C.ETF_WEIGHTS
     out = mt[["name", "category", "price", "aum", "expense_ratio", "div_yield",
               "holdings_coverage"]].copy()
+    for c in ("vol_1y", "hv_20d", "hv_60d", "downside_dev_1y", "max_dd_1y", "beta_1y",
+              "hv20_pct", "vol_regime"):                   # NEW v2.4: volatility (display)
+        if c in mt.columns:
+            out[c] = mt[c]
     pct = pd.DataFrame(index=mt.index)
     for f, metrics in C.ETF_FACTORS.items():
         for m, sign in metrics.items():
@@ -258,5 +266,5 @@ def save_etf_outputs(market, as_of, res, mt, pct, holdings, out_root, history_ro
                    for k, v in holdings.items()}, f)
     hd = os.path.join(history_root, market + "_etf")
     os.makedirs(hd, exist_ok=True)
-    cols = ["quant_score", "quant_rating"] + [f + "_grade" for f in C.ETF_FACTOR_NAMES]
+    cols = ["quant_score", "quant_rating"] + [f + "_grade" for f in C.ETF_FACTOR_NAMES] + ["vol_1y"]   # CHANGED v2.4
     res[cols].to_csv(os.path.join(hd, f"{as_of}.csv"))

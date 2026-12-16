@@ -7,6 +7,12 @@ import pandas as pd
 from . import config as C
 
 
+# NEW v2.4: volatility columns carried from the metric table into the results (display only)
+VOL_COLS = ["hv_20d", "hv_60d", "downside_dev_1y", "max_dd_1y", "beta_1y", "hv20_pct", "vol_regime"]
+# NEW v2.5: earnings-date columns (display only)
+EARN_COLS = ["next_earnings", "earn_timing", "earn_date_est"]
+
+
 def to_grade(pct):
     if pct is None or (isinstance(pct, float) and math.isnan(pct)):
         return "NA"
@@ -83,6 +89,8 @@ def score_universe(mt, weights=None, sector_weight=None, require_analysts=True):
     cols = ["name", "sector", "industry", "market_cap", "price", "currency", "n_analysts", "vol_1y"]
     if "indices" in mt.columns:                       # NEW: carry index tags into the results
         cols.insert(2, "indices")
+    cols += [c for c in VOL_COLS if c in mt.columns]  # NEW v2.4: volatility columns
+    cols += [c for c in EARN_COLS if c in mt.columns]  # NEW v2.5: earnings dates
     out = mt[cols].copy()
     pct = pd.DataFrame(index=mt.index)
     for factor, metrics in C.FACTORS.items():
@@ -102,6 +110,7 @@ def score_universe(mt, weights=None, sector_weight=None, require_analysts=True):
     avail = fac.notna().mul(w, axis=1)
     comp = fac.fillna(0).mul(w, axis=1).sum(axis=1) / avail.sum(axis=1).replace(0, np.nan)
     vol_pct = mt["vol_1y"].groupby(mt["sector"]).rank(pct=True).fillna(0.5)
+    out["vol_sector_pct"] = (mt["vol_1y"].groupby(mt["sector"]).rank(pct=True) * 100).round(0)   # NEW v2.4
     size_pct = np.log10(mt["market_cap"].where(mt["market_cap"] > 0)).rank(pct=True).fillna(0.5)
     comp = comp - C.RISK_PENALTY * vol_pct + C.SIZE_TILT * size_pct
     out["n_factors"] = fac.notna().sum(axis=1)

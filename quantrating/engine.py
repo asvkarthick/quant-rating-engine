@@ -75,13 +75,23 @@ def rate_market(market, targets, scope="sector", offline=False, snapshot=None,
     mt = build_metric_table(raw, C.MARKETS[market]["benchmark"], uni)
     res, pct = score_universe(mt, sector_weight=sector_weight,
                               require_analysts=C.MARKETS[market]["require_analysts"])
+    add_days_to_earnings(res, datetime.now().strftime("%Y-%m-%d"))      # NEW v2.5
     return res, mt, pct, source
 
 
 # ---------------------------------------------------------------------------
 # Nightly: rate the whole universe of a market and append to history
 # ---------------------------------------------------------------------------
-HISTORY_COLS = ["quant_score", "quant_rating"] + [f + "_grade" for f in C.FACTOR_NAMES]
+HISTORY_COLS = ["quant_score", "quant_rating"] + [f + "_grade" for f in C.FACTOR_NAMES] + ["vol_1y"]   # CHANGED v2.4: + vol_1y
+
+
+def add_days_to_earnings(res, as_of):
+    """NEW v2.5: days from the rating date to the next earnings report (blank if unknown)."""
+    if "next_earnings" not in res.columns:
+        return res
+    d = pd.to_datetime(res["next_earnings"].replace("", None), errors="coerce")
+    res["days_to_earnings"] = (d - pd.Timestamp(as_of)).dt.days.astype("Int64")
+    return res
 
 
 def run_nightly(market, offline=False, as_of=None, universe_path=None, limit=None,
@@ -109,6 +119,7 @@ def run_nightly(market, offline=False, as_of=None, universe_path=None, limit=Non
             f"[{market}] only {len(mt)}/{len(uni)} stocks downloaded (< {min_coverage:.0%}); "
             "Yahoo is probably rate-limiting. Keeping the previous results.")
     res, pct = score_universe(mt, require_analysts=mk["require_analysts"])
+    add_days_to_earnings(res, as_of)                           # NEW v2.5
 
     od = os.path.join(out_root, market)
     os.makedirs(od, exist_ok=True)

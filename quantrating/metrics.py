@@ -6,6 +6,8 @@ import pandas as pd
 
 from . import config as C
 from .data import close_series, fnum, log
+from .volatility import close_vol_metrics
+from .earnings import next_from_info                                  # NEW v2.5                 # NEW v2.4
 
 
 def safe_div(a, b):
@@ -160,7 +162,13 @@ def build_metric_table(raw, benchmark, universe=None):
                "beta": fnum(info.get("beta"))}
         row.update(fundamental_metrics(rec))
         row.update(price_metrics(close, bench))
+        vm = close_vol_metrics(close, bench)               # NEW v2.4: volatility metrics
+        vm.pop("vol_1y")                                   # keep price_metrics' vol_1y (used by scoring)
+        row.update(vm)
         row.update(revision_metrics(rec))
+        ne = next_from_info(info, tk, today=close.index[-1])          # NEW v2.5: next earnings date
+        row.update({"next_earnings": ne.get("date", ""), "earn_timing": ne.get("timing", ""),
+                    "earn_date_est": ne.get("estimated")})
         rows.append(row)
     if not rows:
         return pd.DataFrame()

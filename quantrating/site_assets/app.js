@@ -33,16 +33,42 @@
   var COLS = {
     stocks: [["t", "Stock"], ["s", "Sector", "hide-sm"], ["px", "Price", "num hide-sm"], ["sc", "Score", "num"],
              ["r", "Rating"], ["dlt", "Δ 1d", "num hide-sm"], ["d", "Days", "num hide-sm"],
+             ["v", "Vol 1Y", "num hide-sm", "1-year volatility; dot = 20-day volatility regime"],      /* NEW v2.4 */
+             ["ne", "Earnings", "hide-sm", "Next earnings date (~ = estimated date; BMO before open, AMC after close)"],  /* NEW v2.5 */
              ["g0", "Val", "gh", "Value"], ["g1", "Gro", "gh", "Growth"], ["g2", "Pro", "gh", "Profitability"],
              ["g3", "Mom", "gh", "Momentum"], ["g4", "Rev", "gh", "EPS Revisions"]],
     etfs: [["t", "ETF"], ["c", "Category", "hide-sm"], ["px", "Price", "num hide-sm"], ["sc", "Score", "num"],
            ["r", "Rating"], ["dlt", "Δ 1d", "num hide-sm"], ["er", "Exp.", "num hide-sm"], ["dy", "Yield", "num hide-sm"],
+           ["v", "Vol 1Y", "num hide-sm", "1-year volatility; dot = 20-day volatility regime"],        /* NEW v2.4 */
            ["g0", "Mom", "gh", "Momentum"], ["g1", "Exp", "gh", "Expenses"], ["g2", "Div", "gh", "Dividends"],
            ["g3", "Risk", "gh", "Risk"], ["g4", "Liq", "gh", "Liquidity"], ["g5", "Hold", "gh", "Holdings quant score"]]
   };
   var PAGE = 100;
-  var S = {market: null, kind: "stocks", index: "", tab: "all", q: "", sector: "", rating: "", sortK: "sc", asc: false, shown: PAGE};
+  var S = {market: null, kind: "stocks", index: "", volr: "", earn: 0, tab: "all", q: "", sector: "", rating: "", sortK: "sc", asc: false, shown: PAGE};
+  /* NEW v2.4: volatility regime colours + table cell */
+  var VREG = {Calm: "#4f9d74", Normal: "#9aa5b1", Elevated: "#d9a21b", Extreme: "#b3261e"};
+  function volCell(r) {
+    if (r.v == null) return '<td class="num hide-sm">–</td>';
+    var tip = "1y " + (r.v * 100).toFixed(1) + "% · 20d " + (r.v20 == null ? "–" : (r.v20 * 100).toFixed(1) + "%") +
+              (r.vr ? " · " + r.vr + (r.vp == null ? "" : " (" + r.vp + "th pct of own history)") : "");
+    return '<td class="num hide-sm" title="' + esc(tip) + '">' + (r.v * 100).toFixed(1) + "%" +
+           (r.vr ? ' <span class="vd" style="background:' + (VREG[r.vr] || "#9aa5b1") + '"></span>' : "") + "</td>";
+  }
 
+  /* NEW v2.5: earnings helpers */
+  var TML = {BMO: "before market open", AMC: "after market close", DMH: "during market hours", "": "time not announced"};
+  function todayIso() { var n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
+  function daysTo(iso) { return iso ? Math.round((Date.parse(iso + "T00:00:00Z") - Date.parse(todayIso() + "T00:00:00Z")) / 864e5) : null; }
+  function ordn(n) { n = Math.round(n); var s = (n % 100 >= 11 && n % 100 <= 13) ? "th" : ({1: "st", 2: "nd", 3: "rd"}[n % 10] || "th"); return n + s; }
+  function earnCell(r) {
+    if (!r.ne) return '<td class="hide-sm">–</td>';
+    var dd = daysTo(r.ne), p = r.ne.split("-");
+    var when = dd < 0 ? "reported?" : dd === 0 ? "today" : dd === 1 ? "tomorrow" : "in " + dd + "d";
+    var tip = fmtD(r.ne) + " · " + TML[r.et || ""] + (r.ee === 1 ? " · estimated date" : r.ee === 0 ? " · confirmed" : "");
+    return '<td class="hide-sm ecell' + (dd >= 0 && dd <= 7 ? " soon" : "") + '" title="' + esc(tip) + '">' +
+      (r.ee === 1 ? "~" : "") + MON[+p[1] - 1] + " " + (+p[2]) + (r.et ? ' <span class="etm">' + r.et + "</span>" : "") +
+      '<small>' + when + "</small></td>";
+  }
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]; }); }
@@ -80,7 +106,9 @@
   }
 
   function setMarket(m, kind) {                                       /* CHANGED: stocks or ETFs */
-    S.market = m; S.sector = ""; S.rating = ""; S.index = ""; S.shown = PAGE;
+    S.market = m; S.sector = ""; S.rating = ""; S.index = ""; S.volr = ""; S.shown = PAGE;
+    if ($("volr")) $("volr").value = "";                                                    /* NEW v2.4 */
+    S.earn = 0; if ($("earnf")) $("earnf").value = "0";                                     /* NEW v2.5 */
     S.kind = (kind === "etfs" && hasEtf(m)) ? "etfs" : "stocks";
     if (S.kind === "etfs" && S.sortK[0] === "g") S.sortK = "sc";
     Array.prototype.forEach.call($("markets").children, function (b) { b.classList.toggle("on", b.dataset.m === m); });
@@ -97,7 +125,7 @@
       return '<th data-k="' + c[0] + '"' + (c[2] ? ' class="' + c[2] + '"' : "") + (c[3] ? ' title="' + c[3] + '"' : "") + ">" + c[1] + "</th>";
     }).join("");
     Array.prototype.forEach.call(document.querySelectorAll("#tbl th"), function (th) {
-      th.onclick = function () { var k = th.dataset.k; if (S.sortK === k) S.asc = !S.asc; else { S.sortK = k; S.asc = (k === "t" || k === "s" || k === "c" || k === "er"); } render(); };
+      th.onclick = function () { var k = th.dataset.k; if (S.sortK === k) S.asc = !S.asc; else { S.sortK = k; S.asc = (k === "t" || k === "s" || k === "c" || k === "er" || k === "ne"); } render(); };
     });
   }
 
@@ -115,6 +143,7 @@
     $("index").innerHTML = '<option value="">All indices</option>' + Object.keys(tags).sort().map(function (x) {
       return '<option value="' + esc(x) + '">' + esc(names[x] || x) + " (" + tags[x] + ")</option>"; }).join("");
     $("index").style.display = Object.keys(tags).length > 1 ? "" : "none";
+    $("earnf").style.display = etf ? "none" : "";                                 /* NEW v2.5: stocks only */
     $("tabs").children[0].textContent = etf ? "All ETFs" : "All stocks";
     $("rating").value = "";
     d.rows.forEach(function (r) { r.dlt = (r.sc != null && r.ps != null) ? +(r.sc - r.ps).toFixed(2) : null; });
@@ -132,6 +161,10 @@
     var rows = d.rows.filter(function (r) {
       if (S.sector && (S.kind === "etfs" ? r.c : r.s) !== S.sector) return false;     /* CHANGED */
       if (S.index && (r.x || "").split(";").indexOf(S.index) < 0) return false;      /* NEW */
+      if (S.volr && r.vr !== S.volr) return false;                                      /* NEW v2.4 */
+      if (S.earn && S.kind !== "etfs") {                                                /* NEW v2.5 */
+        var ed = daysTo(r.ne); if (ed == null || ed < 0 || ed > S.earn) return false;
+      }
       if (S.rating && r.r !== S.rating) return false;
       if (q && r.t.toLowerCase().indexOf(q) < 0 && r.n.toLowerCase().indexOf(q) < 0 &&
           (r.c || "").toLowerCase().indexOf(q) < 0) return false;
@@ -164,14 +197,14 @@
           '<td class="hide-sm">' + esc(r.c) + '</td><td class="num hide-sm">' + (cur === "INR" ? "₹" : "$") + fmtNum(r.px, 2) + "</td>" +
           '<td class="num"><b>' + (r.sc == null ? "–" : r.sc.toFixed(2)) + "</b></td><td>" + badge(r.r) + ch + "</td>" +
           '<td class="num hide-sm">' + dl + '</td><td class="num hide-sm">' + (r.er == null ? "–" : (r.er * 100).toFixed(2) + "%") +
-          '</td><td class="num hide-sm">' + (r.dy == null ? "–" : (r.dy * 100).toFixed(2) + "%") + "</td>" +
+          '</td><td class="num hide-sm">' + (r.dy == null ? "–" : (r.dy * 100).toFixed(2) + "%") + "</td>" + volCell(r) +
           r.g.map(function (g) { return '<td class="gc">' + chip(g) + "</td>"; }).join("") + "</tr>";
       }
       var ix = (r.x || "").indexOf("NDX100") >= 0 ? '<span class="ix" title="Nasdaq-100 member">NDX</span>' : "";
       return '<tr data-t="' + esc(r.t) + '"><td><span class="tk">' + esc(r.t.replace(/\.NS$/, "")) + "</span>" + ix + '<span class="nm">' + esc(r.n) + "</span></td>" +
         '<td class="hide-sm">' + esc(r.s) + '</td><td class="num hide-sm">' + (cur === "INR" ? "₹" : "$") + fmtNum(r.px, 2) + "</td>" +
         '<td class="num"><b>' + (r.sc == null ? "–" : r.sc.toFixed(2)) + "</b></td><td>" + badge(r.r) + ch + "</td>" +
-        '<td class="num hide-sm">' + dl + '</td><td class="num hide-sm">' + (r.d || "–") + "</td>" +
+        '<td class="num hide-sm">' + dl + '</td><td class="num hide-sm">' + (r.d || "–") + "</td>" + volCell(r) + earnCell(r) +
         r.g.map(function (g) { return '<td class="gc">' + chip(g) + "</td>"; }).join("") + "</tr>";
     }).join("");
     document.querySelector("#tbl tbody").innerHTML = html || '<tr><td colspan="14" class="empty">Nothing matches.</td></tr>';
@@ -230,6 +263,7 @@
       '<div id="pchart" class="pchart"><p class="sub">Loading price chart…</p></div>' +      /* NEW v2.2 */
       '<div class="fgrid">' + fcards + "</div>" +
       '<div id="kstats"></div>' +                                                               /* NEW v2.2 */
+      '<div id="earn" class="earn"></div>' +                                                    /* NEW v2.5 */
       '<div id="qhist" class="qhist"><h3>Quant rating history</h3><p class="sub">Loading…</p></div>' +   /* CHANGED v2.3 */
       "<h3>Metrics</h3><p class=\"sub\">Percentile = 75% vs. sector peers + 25% vs. the whole market (100 = best).</p>" +
       '<table class="mt"><tr><th>Metric</th><th>Value</th><th>Percentile</th></tr>' + mrows + "</table>";
@@ -322,7 +356,7 @@
         CH.p = window.QR_CHART[t] || null;
         if (!CH.p) { $("pchart").innerHTML = '<p class="sub">No price chart for this ticker yet (built by the nightly job).</p>'; return; }
         CH.range = (CH.p.intraday && CH.p.intraday.days.length) ? "1D" : "1Y";
-        drawChart(); drawStats();
+        drawChart(); drawStats(); drawEarn();                                     /* CHANGED v2.5 */
       }
     };
     $("detail").dataset.t = t;
@@ -358,7 +392,7 @@
     if (range === "YTD") { var yr = dd.d[n - 1].slice(0, 4); while (start < n && dd.d[start].slice(0, 4) < yr) start++; }
     else { var lim = new Date(last.getTime() - back * 864e5).toISOString().slice(0, 10); while (start < n && dd.d[start] < lim) start++; }
     var base = start > 0 ? dd.c[start - 1] : dd.c[0];
-    return {y: dd.c.slice(start), lab: dd.d.slice(start).map(fmtD), base: base,
+    return {y: dd.c.slice(start), lab: dd.d.slice(start).map(fmtD), iso: dd.d.slice(start), base: base,   /* iso: NEW v2.5 */
             baseLbl: range === "YTD" ? "Prev year close" : "Start", cur: cur, last: fmtD(dd.d[n - 1])};
   }
 
@@ -391,6 +425,17 @@
       var i = Math.round(f * (n - 1));
       xl += '<text x="' + X(i) + '" y="' + (H - 6) + '" class="cx"' + (k === 0 ? ' style="text-anchor:start"' : "") + ">" + esc(s.lab[i] || "") + "</text>";
     });
+    var emk = "";                                                      /* NEW v2.5: earnings markers */
+    if (s.iso && p.earn && p.earn.q) {
+      p.earn.q.forEach(function (q) {
+        if (!q.d || q.d < s.iso[0] || q.d > s.iso[n - 1]) return;
+        var i = 0; while (i < n - 1 && s.iso[i] < q.d) i++;
+        var col = q.r === "beat" ? "#0b8a5a" : q.r === "miss" ? "#d33a2c" : "#7b8794", ex = X(i), ey = H - B - 9;
+        emk += '<g class="emk"><line x1="' + ex + '" x2="' + ex + '" y1="' + T + '" y2="' + (ey - 7) + '" stroke="' + col + '" stroke-opacity=".25" stroke-dasharray="2 3"/>' +
+          '<circle cx="' + ex + '" cy="' + ey + '" r="7" fill="#fff" stroke="' + col + '" stroke-width="1.5"/>' +
+          '<text x="' + ex + '" y="' + (ey + 3.5) + '" text-anchor="middle" font-size="9.5" font-weight="700" fill="' + col + '">E</text></g>';
+      });
+    }
     var btns = RANGES.map(function (rg) {
       var dis = ((rg === "1D" || rg === "5D") && !hasIntra) || (rg === "All" && !hasAll);
       return '<button data-rg="' + rg + '"' + (rg === CH.range ? ' class="on"' : "") + (dis ? " disabled" : "") + ">" + rg + "</button>";
@@ -408,7 +453,7 @@
       '<path d="' + area + '" fill="url(#gUp)" clip-path="url(#cUp)"/><path d="' + area + '" fill="url(#gDn)" clip-path="url(#cDn)"/>' +
       '<path d="' + line + '" fill="none" stroke="#0b8a5a" stroke-width="1.6" clip-path="url(#cUp)"/>' +
       '<path d="' + line + '" fill="none" stroke="#d33a2c" stroke-width="1.6" clip-path="url(#cDn)"/>' +
-      '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yb + '" y2="' + yb + '" class="cb"/>' +
+      '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yb + '" y2="' + yb + '" class="cb"/>' + emk +
       '<g class="tag"><rect x="' + (W - R + 2) + '" y="' + (yb - 9) + '" width="' + (R - 4) + '" height="18" rx="3" fill="#3d4650"/>' +
       '<text x="' + (W - R / 2) + '" y="' + (yb + 4) + '">' + fmtNum(s.base, 2) + "</text></g>" +
       '<circle cx="' + X(n - 1) + '" cy="' + Y(lastV) + '" r="3.5" fill="' + (up ? "#0b8a5a" : "#d33a2c") + '"/>' +
@@ -418,7 +463,8 @@
       '<rect id="hb" y="0" height="18" rx="3" fill="#14202b"/><text id="ht" y="13" fill="#fff" font-size="11" text-anchor="middle"></text></g>' +
       '<rect x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + (H - T - B) + '" fill="transparent" id="hz"/></svg>' +
       '<div class="ch-foot sub">Dashed line: ' + esc(s.baseLbl) + " " + s.cur + fmtNum(s.base, 2) +
-      (CH.range === "1D" || CH.range === "5D" ? " · 5-minute prices, exchange time" : CH.range === "All" ? " · monthly closes" : " · daily closes") + "</div>";
+      (CH.range === "1D" || CH.range === "5D" ? " · 5-minute prices, exchange time" : CH.range === "All" ? " · monthly closes" : " · daily closes") +
+      (emk ? ' · <b style="color:#0b8a5a">E</b> earnings beat, <b style="color:#d33a2c">E</b> miss' : "") + "</div>";      /* NEW v2.5 */
     Array.prototype.forEach.call(box.querySelectorAll(".ch-rg button"), function (b) {
       b.onclick = function () { if (!b.disabled) { CH.range = b.dataset.rg; drawChart(); } };
     });
@@ -440,8 +486,12 @@
   function drawStats() {
     var p = CH.p, box = $("kstats"); if (!p || !box) return;
     var html = '<h3>Key statistics</h3><div class="kgrid">' + p.stats.map(function (sec) {
-      return '<div class="kcard"><h4>' + esc(sec.h) + '</h4><table class="kt">' + sec.rows.map(function (r) {
-        return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td></tr>"; }).join("") + "</table></div>";
+      var isVol = sec.h === "Volatility" && p.vol;                                       /* NEW v2.4 */
+      var head = isVol && p.vol.regime ? ' <span class="vreg" style="background:' + (VREG[p.vol.regime] || "#9aa5b1") + '">' +
+        esc(p.vol.regime) + (p.vol.pct == null ? "" : " · " + ordn(p.vol.pct) + " pct") + "</span>" : "";
+      return '<div class="kcard' + (isVol ? " kvol" : "") + '"><h4>' + esc(sec.h) + head + '</h4><table class="kt">' + sec.rows.map(function (r) {
+        return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td></tr>"; }).join("") + "</table>" +
+        (isVol ? volSpark(p.vol) : "") + "</div>";
     }).join("") + "</div>";
     if (p.divs && p.divs.length) {
       var cur = p.cur === "INR" ? "₹" : "$";
@@ -450,6 +500,123 @@
     }
     box.innerHTML = html;
   }
+  /* NEW v2.5: earnings panel - next report, EPS estimate vs actual (last 8 quarters), price reaction */
+  var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  function drawEarn() {
+    var p = CH.p, box = $("earn"); if (!box) return;
+    var e = p && p.earn; if (!e) { box.innerHTML = ""; return; }
+    var cur = p.cur === "INR" ? "₹" : "$";
+    var money = function (v) { return v == null ? "–" : (v < 0 ? "-" : "") + cur + fmtNum(Math.abs(v), 2); };
+    var big = function (v) {
+      if (v == null) return "–";
+      var u = cur === "₹" ? [[1e12, "T"], [1e9, "B"], [1e7, " Cr"]] : [[1e12, "T"], [1e9, "B"], [1e6, "M"]];
+      for (var k = 0; k < u.length; k++) if (Math.abs(v) >= u[k][0]) return cur + fmtNum(v / u[k][0], 2) + u[k][1];
+      return cur + fmtNum(v, 0);
+    };
+    var pctS = function (v, d) { return v == null ? "–" : (v > 0 ? "+" : "") + v.toFixed(d == null ? 1 : d) + "%"; };
+    var html = "<h3>Earnings</h3>", n = e.next;
+    if (n) {
+      var dd = daysTo(n.d), wd = WD[new Date(n.d + "T00:00:00Z").getUTCDay()];
+      var flag = n.est === true ? '<span class="eflag est">Estimated date</span>' : n.est === false ? '<span class="eflag ok">Confirmed</span>' : "";
+      var g = (n.eps != null && n.ya != null && n.ya !== 0) ? (n.eps / Math.abs(n.ya) - 1) * 100 * (n.ya < 0 ? -1 : 1) : null;
+      var rg = (n.rev != null && n.rya) ? (n.rev / n.rya - 1) * 100 : null;
+      html += '<div class="enext"><div class="ecount"><span class="big">' + (dd == null || dd < 0 ? "–" : dd) + '</span><span class="sub">' +
+        (dd === 1 ? "day" : "days") + '</span></div><div class="edate"><div class="sub">Next report</div><b>' + wd + ", " + esc(fmtD(n.d)) + "</b>" +
+        (n.e ? " – " + esc(fmtD(n.e)) : "") + "<div>" + esc(TML[n.tm || ""]) + " " + flag + "</div></div>" +
+        '<table class="kt econs"><tr><td>Consensus EPS</td><td>' + money(n.eps) + (n.lo != null ? ' <span class="sub">(' + money(n.lo) + " – " + money(n.hi) + ")</span>" : "") + "</td></tr>" +
+        (n.na != null ? "<tr><td>Analysts</td><td>" + n.na + "</td></tr>" : "") +
+        (n.ya != null ? "<tr><td>Year-ago EPS</td><td>" + money(n.ya) + (g == null ? "" : ' <span class="sub">(' + pctS(g) + " expected)</span>") + "</td></tr>" : "") +
+        (n.rev != null ? "<tr><td>Revenue estimate</td><td>" + big(n.rev) + (rg == null ? "" : ' <span class="sub">(' + pctS(rg) + " YoY)</span>") + "</td></tr>" : "") +
+        "</table></div>";
+    } else {
+      html += '<p class="sub">Next report date not announced yet.</p>';
+    }
+    var q = e.q || [];
+    if (q.length) {
+      var s = e.sum || {};
+      html += '<div class="esum">' + (s.n ? "<b>Beat " + s.beats + " of " + s.n + "</b> · missed " + s.misses + (s.inline ? " · in line " + s.inline : "") +
+        " · avg surprise " + pctS(s.avg_surprise_pct) + (s.streak ? " · beat streak " + s.streak : "") : "No estimates to compare") +
+        (s.n_moves ? " · avg move after earnings ±" + (s.avg_abs_move * 100).toFixed(1) + "%" + (s.avg_move_sigma != null ? " (" + s.avg_move_sigma.toFixed(1) + "× a normal day)" : "") +
+          ", up " + s.up_moves + " of " + s.n_moves : "") + "</div>";
+      html += '<div id="esvgw">' + epsChart(q, n, money) + "</div>";
+      var sd = function (iso) { var p = iso.split("-"); return MON[+p[1] - 1] + " " + (+p[2]) + " '" + p[0].slice(2); };
+      html += '<div class="etw"><table class="kt etab"><tr><th>Quarter</th><th>Reported</th><th class="hide-sm">Time</th><th>Estimate</th><th>Actual</th><th>Surprise</th><th>Price move</th><th class="hide-sm">vs normal day</th></tr>' +
+        q.slice().reverse().map(function (r) {
+          var cls = r.r === "beat" ? "up" : r.r === "miss" ? "down" : "";
+          return "<tr><td>" + esc(r.p) + "</td><td>" + (r.d ? esc(sd(r.d)) : "–") + '</td><td class="hide-sm">' + (r.tm || "–") + "</td><td>" + money(r.e) +
+            '</td><td class="' + cls + '"><b>' + money(r.a) + '</b></td><td class="' + cls + '">' + pctS(r.s) + (r.r ? ' <span class="eres ' + r.r + '">' + r.r + "</span>" : "") +
+            '</td><td class="' + (r.mv > 0 ? "up" : r.mv < 0 ? "down" : "") + '">' + (r.mv == null ? "–" : pctS(r.mv * 100)) +
+            '</td><td class="hide-sm">' + (r.x == null ? "–" : r.x.toFixed(1) + "×") + "</td></tr>";
+        }).join("") + "</table></div>";
+      html += '<p class="sub enote">Price move: last close before the report → first close after it (after-close reports: the next day; unknown time: two days). ' +
+        "A normal day = the 60-day standard deviation of daily moves before the report." +
+        (e.src && e.src.length === 1 && e.src[0] === "earnings_history" ? " Yahoo only has the last 4 quarters for this stock." : "") + "</p>";
+    } else {
+      html += '<p class="sub">No reported quarters found.</p>';
+    }
+    box.innerHTML = html;
+  }
+  function epsChart(q, n, money) {
+    var box = $("earn"), W = Math.max(320, (box && box.clientWidth) || 580), H = 210, L = 52, R = 10, T = 24, B = 36;
+    var nxt = n && n.eps != null, slots = q.length + (nxt ? 1 : 0), vals = [];
+    q.forEach(function (r) { if (r.e != null) vals.push(r.e); if (r.a != null) vals.push(r.a); });
+    if (nxt) vals.push(n.eps);
+    if (!vals.length) return "";
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), pad = (hi - lo) * 0.15 || Math.abs(hi) * 0.1 || 0.1;
+    lo -= pad; hi += pad;
+    var X = function (i) { return L + (W - L - R) * (i + 0.5) / slots; }, Y = function (v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); };
+    var narrow = (W - L - R) / slots < 50;                              /* phones: two-line labels, no % text */
+    var step = niceStep(hi - lo), out = "";
+    for (var g = Math.ceil(lo / step) * step; g <= hi; g += step) {
+      out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(g) + '" y2="' + Y(g) + '" class="cg"/><text x="' + (L - 6) + '" y="' + (Y(g) + 4) + '" class="cy" text-anchor="end">' + money(+g.toFixed(6)) + "</text>";
+    }
+    if (lo < 0 && hi > 0) out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="#9aa5b1"/>';
+    q.forEach(function (r, i) {
+      var x = X(i), col = r.r === "beat" ? "#0b8a5a" : r.r === "miss" ? "#d33a2c" : r.r === "inline" ? "#7b8794" : "#1f5fa8";
+      var tip = r.p + (r.d ? " · reported " + fmtD(r.d) : "") + " · estimate " + money(r.e) + " · actual " + money(r.a) + (r.s != null ? " (" + (r.s > 0 ? "+" : "") + r.s.toFixed(1) + "%)" : "");
+      if (r.e != null && r.a != null) out += '<line x1="' + x + '" x2="' + x + '" y1="' + Y(r.e) + '" y2="' + Y(r.a) + '" stroke="' + col + '" stroke-width="2" stroke-opacity=".45"/>';
+      if (r.e != null) out += '<circle cx="' + x + '" cy="' + Y(r.e) + '" r="6.5" fill="#fff" stroke="#7b8794" stroke-width="2"><title>' + esc(tip) + "</title></circle>";
+      if (r.a != null) out += '<circle cx="' + x + '" cy="' + Y(r.a) + '" r="6.5" fill="' + col + '"><title>' + esc(tip) + "</title></circle>";
+      if (r.s != null && !narrow) {
+        var top = Math.min(r.e != null ? Y(r.e) : 1e9, r.a != null ? Y(r.a) : 1e9);
+        out += '<text x="' + x + '" y="' + Math.max(11, top - 11) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="' + col + '">' + (r.s > 0 ? "+" : "") + r.s.toFixed(1) + "%</text>";
+      }
+      var pp = (r.p || "").split(" ");
+      out += narrow
+        ? '<text x="' + x + '" y="' + (H - 20) + '" text-anchor="middle" class="cx">' + esc(pp[0]) + '</text><text x="' + x + '" y="' + (H - 7) + '" text-anchor="middle" font-size="9.5" fill="#5d6b78">' + esc(pp[1] || "") + "</text>"
+        : '<text x="' + x + '" y="' + (H - 20) + '" text-anchor="middle" class="cx">' + esc(r.p) + "</text>" +
+          (r.d ? '<text x="' + x + '" y="' + (H - 6) + '" text-anchor="middle" font-size="9.5" fill="#5d6b78">' + esc(fmtD(r.d).replace(/, \d+$/, "")) + "</text>" : "");
+    });
+    if (nxt) {
+      var x = X(q.length);
+      out += '<circle cx="' + x + '" cy="' + Y(n.eps) + '" r="6.5" fill="#fff" stroke="#1f5fa8" stroke-width="2" stroke-dasharray="3 2"><title>Next: consensus ' + esc(money(n.eps)) + "</title></circle>" +
+        (narrow ? "" : '<text x="' + x + '" y="' + Math.max(11, Y(n.eps) - 11) + '" text-anchor="middle" font-size="10.5" fill="#1f5fa8">' + esc(money(n.eps)) + "</text>") +
+        '<text x="' + x + '" y="' + (H - 20) + '" text-anchor="middle" class="cx" style="fill:#1f5fa8;font-weight:700">Next</text>' +
+        (narrow ? "" : '<text x="' + x + '" y="' + (H - 6) + '" text-anchor="middle" font-size="9.5" fill="#1f5fa8">' + esc(fmtD(n.d).replace(/, \d+$/, "")) + "</text>");
+    }
+    var lg = '<g font-size="10.5" fill="#5d6b78"><circle cx="' + (L + 6) + '" cy="9" r="5" fill="#fff" stroke="#7b8794" stroke-width="2"/><text x="' + (L + 15) + '" y="13">Estimate</text>' +
+      '<circle cx="' + (L + 80) + '" cy="9" r="5" fill="#0b8a5a"/><text x="' + (L + 89) + '" y="13">Actual (beat)</text>' +
+      '<circle cx="' + (L + 172) + '" cy="9" r="5" fill="#d33a2c"/><text x="' + (L + 181) + '" y="13">Actual (miss)</text></g>';
+    return '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" height="' + H + '" class="esvg">' + lg + out + "</svg>";
+  }
+
+  function volSpark(v) {                                               /* NEW v2.4: rolling 20d vol, 1 year */
+    var s = v.series; if (!s || s.v.length < 3) return "";
+    var W = 300, H = 74, L = 4, R = 40, T = 6, B = 14, n = s.v.length;
+    var lo = Math.min.apply(null, s.v), hi = Math.max.apply(null, s.v); if (hi - lo < 1e-6) { hi += 0.01; lo -= 0.01; }
+    var X = function (i) { return L + (W - L - R) * i / (n - 1); }, Y = function (x) { return T + (H - T - B) * (1 - (x - lo) / (hi - lo)); };
+    var path = s.v.map(function (x, i) { return (i ? "L" : "M") + X(i).toFixed(1) + "," + Y(x).toFixed(1); }).join("");
+    var ref = v.hv1y != null && v.hv1y > lo && v.hv1y < hi ? '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v.hv1y) + '" y2="' + Y(v.hv1y) + '" stroke="#7b8794" stroke-dasharray="3 3"/>' +
+      '<text x="' + (W - R + 3) + '" y="' + (Y(v.hv1y) + 3) + '" font-size="9" fill="#5d6b78">1y ' + (v.hv1y * 100).toFixed(0) + "%</text>" : "";
+    var last = s.v[n - 1];
+    return '<div class="vsp"><div class="sub">20-day volatility, last 12 months</div><svg viewBox="0 0 ' + W + " " + H + '" width="100%" height="' + H + '">' + ref +
+      '<path d="' + path + '" fill="none" stroke="' + (VREG[v.regime] || "#1f5fa8") + '" stroke-width="1.8"/>' +
+      '<circle cx="' + X(n - 1) + '" cy="' + Y(last) + '" r="3" fill="' + (VREG[v.regime] || "#1f5fa8") + '"/>' +
+      '<text x="' + (W - R + 3) + '" y="' + (Y(last) + 3) + '" font-size="9.5" font-weight="700" fill="#14202b">' + (last * 100).toFixed(0) + "%</text>" +
+      '<text x="' + L + '" y="' + (H - 2) + '" font-size="9" fill="#5d6b78">' + fmtD(s.d[0]) + "</text>" +
+      '<text x="' + (W - R) + '" y="' + (H - 2) + '" font-size="9" fill="#5d6b78" text-anchor="end">' + fmtD(s.d[n - 1]) + "</text></svg></div>";
+  }
+
   window.addEventListener("resize", function () { if ($("drawer").classList.contains("open")) { drawChart(); drawHist(); } });
 
   /* ---------- NEW v2.3: quant rating history (per-ticker file data/hist/<key>/<T>.js) ---------- */
@@ -581,6 +748,8 @@
       b.onclick = function () { if (b.disabled) return; history.replaceState(null, "", "#" + S.market + (b.dataset.k === "etfs" ? "-etf" : "")); setMarket(S.market, b.dataset.k); };
     });
     $("index").onchange = function () { S.index = this.value; S.shown = PAGE; render(); };   /* NEW */
+    $("volr").onchange = function () { S.volr = this.value; S.shown = PAGE; render(); };     /* NEW v2.4 */
+    $("earnf").onchange = function () { S.earn = +this.value; S.shown = PAGE; render(); };   /* NEW v2.5 */
     $("built").textContent = window.QR_BUILT ? "Site built " + window.QR_BUILT : "";
     $("q").oninput = function () { S.q = this.value; S.shown = PAGE; render(); };
     $("sector").onchange = function () { S.sector = this.value; S.shown = PAGE; render(); };

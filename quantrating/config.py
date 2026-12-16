@@ -149,6 +149,7 @@ INFO_KEYS = [
     "lastDividendDate", "trailingEps", "forwardEps", "averageVolume", "sharesOutstanding",
     "targetMeanPrice", "targetHighPrice", "targetLowPrice", "recommendationKey",
     "earningsTimestamp", "earningsTimestampStart", "regularMarketPreviousClose", "exchange",
+    "earningsTimestampEnd", "isEarningsDateEstimate", "earningsCallTimestampStart",   # NEW v2.5
 ]
 # NEW v2.2: bump when INFO_KEYS / ETF_INFO_KEYS change, so cached files are re-downloaded.
 CACHE_SCHEMA = 2

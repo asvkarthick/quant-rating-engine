@@ -356,7 +356,7 @@ def test_build_charts_offline(tmp_path):
     p = json.loads(js.split("=", 2)[2].rstrip(";\n"))
     assert {"daily", "monthly", "intraday", "stats", "divs"} <= set(p)
     assert p["asof"] == "2026-12-11" and p["cur"] == "INR"
-    assert [s["h"] for s in p["stats"]] == ["Trading", "Valuation", "Dividends", "Analysts"]
+    assert [s["h"] for s in p["stats"]] == ["Trading", "Volatility", "Valuation", "Dividends", "Analysts"]  # v2.4
     assert p["intraday"]["days"][-1]["m"][0] == 555                # 09:15 IST
     etf_files = list((tmp_path / "charts" / "in").glob("*BEES*.js"))
     assert etf_files, "ETF chart files are written too"
@@ -453,3 +453,269 @@ def test_build_site_writes_history_files(tmp_path):
     W.build_site(str(site), markets=["in"], out_root=str(out), history_root=str(hist))
     files = list((site / "data" / "hist" / "in").glob("*.js"))
     assert len(files) >= 15 and (site / "data" / "hist" / "in_etf").exists()
+
+
+# ---------------------------------------------------------------------------
+# NEW v2.4: volatility
+# ---------------------------------------------------------------------------
+from quantrating import volatility as V          # noqa: E402
+from quantrating import charts as CH             # noqa: E402
+
+
+def _gbm(sigma, n=800, seed=1, start=100.0):
+    rng = np.random.default_rng(seed)
+    r = rng.normal(0, sigma / math.sqrt(252), n)
+    idx = pd.bdate_range("2023-01-02", periods=n)
+    return pd.Series(start * np.exp(np.cumsum(r)), index=idx)
+
+
+def test_hv_recovers_known_sigma():
+    for sig in (0.15, 0.40):
+        c = _gbm(sig, n=3000, seed=7)
+        lr = V._log_returns(c)
+        assert abs(V.hv(lr, 2000) - sig) / sig < 0.05
+    assert math.isnan(V.hv(V._log_returns(_gbm(0.2, n=8)), 20))         # too few points
+
+
+def test_regime_cutoffs_and_expected_move():
+    assert [V.regime(x) for x in (5, 20, 50, 70, 89, 95)] == ["Calm", "Normal", "Normal", "Elevated", "Elevated", "Extreme"]
+    assert V.regime(float("nan")) == ""
+    assert V.expected_move(100, 0.252, 252) == pytest.approx(25.2)
+    assert V.expected_move(100, 0.20, 21) == pytest.approx(100 * 0.20 * math.sqrt(21 / 252))
+
+
+def test_beta_drawdown_downside():
+    b = _gbm(0.2, seed=3)
+    br = V._log_returns(b)
+    stock = pd.Series(100 * np.exp(np.cumsum(1.5 * br.values)), index=br.index)   # 1.5x the benchmark
+    assert V.beta(V._log_returns(stock), br) == pytest.approx(1.5, abs=0.02)
+    s = pd.Series([100, 120, 60, 90, 130.0] * 5, index=pd.bdate_range("2026-01-01", periods=25))
+    assert V.max_drawdown(s) == pytest.approx(60 / 130 - 1)          # peak 130, trough 60
+    assert V.downside_deviation(pd.Series([0.01] * 50)) == 0
+
+
+def test_close_and_ohlc_metrics_shapes():
+    c = _gbm(0.3, n=600)
+    m = V.close_vol_metrics(c, _gbm(0.18, n=600, seed=9))
+    for k in ("hv_20d", "hv_60d", "vol_1y", "downside_dev_1y", "max_dd_1y", "beta_1y", "hv20_pct", "vol_regime"):
+        assert k in m
+    assert 0.2 < m["vol_1y"] < 0.4 and 0 <= m["hv20_pct"] <= 100 and m["vol_regime"] in {"Calm", "Normal", "Elevated", "Extreme"}
+    d = pd.DataFrame({"Open": c, "High": c * 1.01, "Low": c * 0.99, "Close": c, "Volume": 1e6})
+    o = V.ohlc_vol_metrics(d)
+    assert o["atr_14d"] > 0 and o["parkinson_20d"] > 0 and len(o["hv20_series"]["v"]) > 40
+
+
+def test_outputs_and_site_rows_have_volatility(tmp_path):
+    out, hist, site = tmp_path / "out", tmp_path / "hist", tmp_path / "site"
+    E.run_nightly("in", offline=True, as_of="2026-12-11", limit=20, out_root=str(out), history_root=str(hist))
+    r = pd.read_csv(out / "in" / "latest_ratings.csv")
+    for k in ("vol_1y", "hv_20d", "hv20_pct", "vol_regime", "vol_sector_pct"):
+        assert k in r.columns
+    assert "vol_1y" in pd.read_csv(out / "in" / "etf_ratings.csv").columns
+    assert "vol_1y" in pd.read_csv(hist / "in" / "2026-12-11.csv").columns
+    W.build_site(str(site), markets=["in"], out_root=str(out), history_root=str(hist))
+    js = (site / "data" / "in.js").read_text()
+    assert '"v":' in js and '"vr":' in js
+
+
+def test_chart_payload_volatility_card(tmp_path):
+    out = tmp_path / "out"
+    E.run_nightly("in", offline=True, as_of="2026-12-11", limit=5, out_root=str(out), history_root=str(tmp_path / "h"))
+    CH.build_charts("in", str(tmp_path / "charts"), offline=True, limit=5, out_root=str(out), as_of="2026-12-11")
+    f = sorted((tmp_path / "charts" / "in").glob("*.js"))[0]
+    p = json.loads(f.read_text().split("=", 2)[2].rstrip(";\n"))
+    assert p["stats"][1]["h"] == "Volatility"
+    labels = [row[0] for row in p["stats"][1]["rows"]]
+    assert "ATR (14d)" in labels and any(l.startswith("Exp. move") for l in labels)
+    assert p["vol"]["regime"] in {"Calm", "Normal", "Elevated", "Extreme"} and len(p["vol"]["series"]["d"]) > 10
+
+
+def test_implied_vol_30d_with_fake_chain(monkeypatch):
+    import sys
+    import types
+    today = pd.Timestamp.today().normalize()
+    exps = [(today + pd.Timedelta(days=d)).strftime("%Y-%m-%d") for d in (7, 28, 90)]
+    chain = types.SimpleNamespace(
+        calls=pd.DataFrame({"strike": [90, 100, 110], "impliedVolatility": [0.40, 0.30, 0.32]}),
+        puts=pd.DataFrame({"strike": [90, 100, 110], "impliedVolatility": [0.36, 0.34, 0.001]}))
+    seen = {}
+
+    class FakeTicker:
+        options = exps
+        fast_info = {"last_price": 101.0}
+        def __init__(self, t): pass
+        def option_chain(self, e):
+            seen["exp"] = e
+            return chain
+    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=FakeTicker))
+    iv = V.implied_vol_30d("AAPL")
+    assert seen["exp"] == exps[1]                                       # nearest to 30 days
+    assert iv == pytest.approx(((0.30 + 0.32) / 2 + (0.34 + 0.36) / 2) / 2)
+
+
+# ---------------------------------------------------------------------------
+# NEW v2.5: earnings dates and EPS history
+# ---------------------------------------------------------------------------
+from quantrating import earnings as EA           # noqa: E402
+import quantrating.cli as CLI                    # noqa: E402
+
+
+def _ny(s):
+    return pd.Timestamp(s).tz_localize("America/New_York")
+
+
+def _fake_earnings_dates():
+    """Shaped like yfinance get_earnings_dates(): tz-aware index, EPS Estimate / Reported EPS / Surprise(%)."""
+    idx = pd.DatetimeIndex([_ny("2027-01-29 16:00"), _ny("2026-10-30 16:00"), _ny("2026-07-31 16:00"),
+                            _ny("2026-05-01 08:00"), _ny("2026-01-30 16:00")], name="Earnings Date")
+    return pd.DataFrame({"EPS Estimate": [2.67, 1.77, 1.43, 1.62, 2.35],
+                         "Reported EPS": [np.nan, 1.85, 1.57, 1.62, 2.40],
+                         "Surprise(%)": [np.nan, 4.52, 9.79, 0.0, 2.13]}, index=idx)
+
+
+def test_parse_earnings_dates_both_formats():
+    rows = EA.rows_from_earnings_dates(_fake_earnings_dates(), "us")
+    assert [r["date"] for r in rows] == ["2026-01-30", "2026-05-01", "2026-07-31", "2026-10-30", "2027-01-29"]
+    assert rows[-1]["timing"] == "AMC" and rows[1]["timing"] == "BMO"
+    assert math.isnan(rows[-1]["act"]) and rows[-2]["act"] == 1.85
+    # other yfinance versions: plain column with the date, "Reported" / "Surprise (%)" names, Event Type
+    alt = _fake_earnings_dates().reset_index()
+    alt = alt.rename(columns={"Reported EPS": "Reported", "Surprise(%)": "Surprise (%)"})
+    alt["Event Type"] = "Earnings"
+    alt.loc[len(alt)] = [_ny("2026-03-10 10:00"), np.nan, np.nan, np.nan, "Meeting"]
+    rows2 = EA.rows_from_earnings_dates(alt, "us")
+    assert [r["date"] for r in rows2] == [r["date"] for r in rows]          # meeting dropped
+    # India: IST session 9:15-15:30
+    ist = pd.Timestamp("2026-10-17 13:30").tz_localize("Asia/Kolkata")
+    assert EA.timing_of(ist, "in") == "DMH"
+    assert EA.timing_of(pd.Timestamp("2026-10-17 17:00").tz_localize("Asia/Kolkata"), "in") == "AMC"
+    assert EA.timing_of(_ny("2026-10-17 00:00"), "us") == ""
+
+
+def test_combine_labels_periods_and_fills_gaps():
+    dr = EA.rows_from_earnings_dates(_fake_earnings_dates(), "us")
+    hr = EA.rows_from_earnings_history(pd.DataFrame(
+        {"epsEstimate": [1.10, 1.62, 1.43, 1.77], "epsActual": [1.20, 1.62, 1.57, 1.85]},
+        index=pd.to_datetime(["2025-09-27", "2026-03-28", "2026-06-27", "2026-09-27"])))
+    hist, nxt = EA.combine(dr, hr, "2026-12-16", quarters=8)
+    assert nxt["date"] == "2027-01-29"
+    assert [h["period"] for h in hist] == ["Sep '25", "Dec '25", "Mar '26", "Jun '26", "Sep '26"]
+    assert hist[0]["date"] is None and hist[0]["act"] == 1.20                # only in earnings_history
+    assert hist[1]["period"] == "Dec '25"                                    # guessed from the date
+    assert [h["result"] for h in hist[1:]] == ["beat", "inline", "beat", "beat"]
+    assert hist[-1]["surprise_pct"] == pytest.approx(4.52)
+    hist4, _ = EA.combine(dr, hr, "2026-12-16", quarters=3)
+    assert len(hist4) == 3 and hist4[-1]["period"] == "Sep '26"
+
+
+def test_summary_streak_and_surprise():
+    h = [{"result": r, "surprise_pct": s, "move": m, "move_sigma": x}
+         for r, s, m, x in [("miss", -5, -0.04, 2), ("beat", 10, 0.06, 3), ("inline", 0, 0.01, 0.5),
+                            ("beat", 4, 0.02, 1), ("beat", 6, -0.03, 1.5)]]
+    s = EA.summarize(h)
+    assert (s["beats"], s["misses"], s["inline"], s["streak"]) == (3, 1, 1, 2)
+    assert s["avg_surprise_pct"] == pytest.approx(3.0) and s["up_moves"] == 3
+    assert s["avg_abs_move"] == pytest.approx(0.032)
+    assert EA.classify(1.0, 1.004) == "inline" and EA.classify(1.0, 1.01) == "beat"
+    assert EA.surprise_pct(-0.5, -0.4) == pytest.approx(20.0)                # negative estimate
+
+
+def test_reaction_follows_report_timing():
+    idx = pd.bdate_range("2026-06-01", periods=80)
+    close = pd.Series(100.0, index=idx) * np.exp(np.cumsum(np.r_[0, np.tile([0.01, -0.01], 39), 0.0][:80]))
+    rd = idx[70]
+    close.iloc[70:] *= 1.05                    # jump on the report day (BMO reaction)
+    close.iloc[71:] *= 1.10                    # and the next day (AMC reaction)
+    mv, sig, n = EA.reaction(close, rd.strftime("%Y-%m-%d"), "BMO")
+    assert mv == pytest.approx(close.iloc[70] / close.iloc[69] - 1) and n == 1
+    assert sig == pytest.approx(0.01, rel=0.05)
+    mv, _, _ = EA.reaction(close, rd.strftime("%Y-%m-%d"), "AMC")
+    assert mv == pytest.approx(close.iloc[71] / close.iloc[70] - 1)
+    mv, _, n = EA.reaction(close, rd.strftime("%Y-%m-%d"), "")
+    assert mv == pytest.approx(close.iloc[71] / close.iloc[69] - 1) and n == 2
+    h = EA.add_reactions([{"date": rd.strftime("%Y-%m-%d"), "timing": "AMC"}], close)
+    assert h[0]["move_sigma"] > 5                                            # a 10% day vs 1% normal
+
+
+def test_next_from_info():
+    ts = int(_ny("2027-01-29 16:00").timestamp())
+    past = int(_ny("2026-10-30 16:00").timestamp())
+    end = int(_ny("2027-02-02 16:00").timestamp())
+    n = EA.next_from_info({"earningsTimestamp": past, "earningsTimestampStart": ts,
+                           "earningsTimestampEnd": end, "isEarningsDateEstimate": True}, "AAPL", "2026-12-16")
+    assert n == {"date": "2027-01-29", "timing": "AMC", "estimated": True, "end": "2027-02-02"}
+    assert EA.next_from_info({"earningsTimestamp": past}, "AAPL", "2026-12-16") == {}
+
+
+def test_build_report_uses_consensus_and_info_timing():
+    raw = {"source": ["earnings_dates"], "next": {},
+           "date_rows": [{**{k: v for k, v in r.items() if k != "ts"}, "ts": r["ts"].isoformat()}
+                         for r in EA.rows_from_earnings_dates(_fake_earnings_dates(), "us")],
+           "hist_rows": []}
+    fund = {"earnings_estimate": {"0q": {"avg": 2.70, "low": 2.5, "high": 2.9, "numberOfAnalysts": 30, "yearAgoEps": 2.40}},
+            "revenue_estimate": {"0q": {"avg": 1.4e11, "yearAgoRevenue": 1.24e11}}}
+    rep = EA.build_report("AAPL", raw, info={"isEarningsDateEstimate": False}, fund_rec=fund, today="2026-12-16")
+    n = rep["next"]
+    assert n["date"] == "2027-01-29" and n["days"] == 44 and n["timing"] == "AMC" and n["estimated"] is False
+    assert n["eps_avg"] == 2.70 and n["n_analysts"] == 30 and n["rev_avg"] == 1.4e11
+    p = EA.to_payload(rep)
+    assert p["next"]["eps"] == 2.7 and len(p["q"]) == 4 and p["sum"]["beats"] == 3
+    assert "2027-01-29" in EA.format_report(rep) or "29 Jan 2027" in EA.format_report(rep)
+
+
+def test_load_earnings_cache_and_refetch(tmp_path, monkeypatch):
+    monkeypatch.setattr(C, "CACHE_DIR", str(tmp_path))
+    calls = []
+
+    def fake(tk, quarters=8, today=None):
+        calls.append(tk)
+        nd = "2026-12-20" if tk == "AAA" else "2026-12-16"
+        return {"ticker": tk, "source": ["earnings_dates"], "next": {}, "hist_rows": [],
+                "date_rows": [{"ts": nd + "T16:00:00-05:00", "date": nd, "timing": "AMC",
+                               "est": 1.0, "act": float("nan"), "surprise_pct": float("nan")}]}
+    monkeypatch.setattr(EA, "fetch_earnings", fake)
+    EA.load_earnings(["AAA", "BBB"], today="2026-12-16", workers=1, pause=0)
+    EA.load_earnings(["AAA", "BBB"], today="2026-12-16", workers=1, pause=0)
+    # AAA reports on the 20th -> cached; BBB reports today -> fetched again for the actual EPS
+    assert calls.count("AAA") == 1 and calls.count("BBB") == 2
+    EA.load_earnings(["AAA"], today="2026-12-16", workers=1, pause=0, refresh=True)
+    assert calls.count("AAA") == 2
+
+
+def test_nightly_site_and_charts_have_earnings(tmp_path):
+    out, hist, site = tmp_path / "out", tmp_path / "h", tmp_path / "site"
+    E.run_nightly("in", offline=True, as_of="2026-12-16", limit=20, out_root=str(out), history_root=str(hist))
+    r = pd.read_csv(out / "in" / "latest_ratings.csv", index_col=0)
+    assert {"next_earnings", "earn_timing", "earn_date_est", "days_to_earnings"} <= set(r.columns)
+    assert r["next_earnings"].notna().all() and (r["days_to_earnings"] >= 0).all()
+    W.build_site(str(site), markets=["in"], out_root=str(out), history_root=str(hist))
+    assert '"ne":"2027-' in (site / "data" / "in.js").read_text() or '"ne":"2026-' in (site / "data" / "in.js").read_text()
+    CHT.build_charts("in", str(tmp_path / "charts"), offline=True, limit=20, out_root=str(out), as_of="2026-12-16")
+    t = r.index[0]
+    p = json.loads((tmp_path / "charts" / "in" / (CHT.safe_name(t) + ".js")).read_text().split("=", 2)[2].rstrip(";\n"))
+    e = p["earn"]
+    assert len(e["q"]) == 8 and e["next"]["d"] == r.at[t, "next_earnings"]
+    assert all(q["mv"] is not None for q in e["q"]) and e["sum"]["n"] == 8
+    etf_files = [f for f in (tmp_path / "charts" / "in").glob("*.js") if "BEES" in f.name]
+    for f in etf_files:
+        assert json.loads(f.read_text().split("=", 2)[2].rstrip(";\n"))["earn"] is None
+    CHT.build_charts("in", str(tmp_path / "c2"), offline=True, limit=5, out_root=str(out), as_of="2026-12-16",
+                     earnings=False)
+    f = sorted((tmp_path / "c2" / "in").glob("*.js"))[0]
+    assert json.loads(f.read_text().split("=", 2)[2].rstrip(";\n"))["earn"] is None
+
+
+def test_cli_earnings(tmp_path, capsys, monkeypatch):
+    cli(["earnings", "AAPL", "TCS.NS", "--offline", "--as-of", "2026-12-16", "--csv", str(tmp_path / "e.csv")])
+    out = capsys.readouterr().out
+    assert "AAPL  next earnings:" in out and "TCS.NS  next earnings:" in out and "beat " in out
+    df = pd.read_csv(tmp_path / "e.csv")
+    assert (df["ticker"] == "AAPL").sum() == 9 and "next" in set(df["period"])
+    o = tmp_path / "out"
+    E.run_nightly("us", offline=True, as_of="2026-12-16", limit=40, out_root=str(o), history_root=str(tmp_path / "h"))
+    monkeypatch.setattr(CLI, "OUT_ROOT", str(o))
+    cli(["earnings", "--market", "us", "--days", "30", "--as-of", "2026-12-16"])
+    out = capsys.readouterr().out
+    r = pd.read_csv(o / "us" / "latest_ratings.csv", index_col=0)
+    n30 = int(((r["days_to_earnings"] >= 0) & (r["days_to_earnings"] <= 30)).sum())
+    assert f"{n30} stock(s)" in out
