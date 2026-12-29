@@ -1,0 +1,26 @@
+ticker,name,sector,quant_score,conviction,price,waiting_for,reason,date
+DIS,Walt Disney Company (The),Communication Services,4.68,5.148,135.3,daily limit,Strong Buy 4.68 2 nights · momentum A+ · vol 27% (4th pct) Normal · earnings in 35d,2026-12-28
+GRMN,Garmin,Consumer Discretionary,4.84,5.109,286.43,daily limit,Strong Buy 4.84 2 nights · momentum A- · vol 33% (32th pct) Calm · earnings in 51d,2026-12-28
+HAS,Hasbro,Consumer Discretionary,4.82,5.088,108.33,daily limit,Strong Buy 4.82 2 nights · momentum A- · vol 33% (34th pct) Normal · earnings in 43d,2026-12-28
+GEN,Gen Digital,Information Technology,4.74,5.085,32.56,daily limit,Strong Buy 4.74 2 nights · momentum A- · vol 44% (16th pct) Normal · earnings in 38d,2026-12-28
+LIN,Linde plc,Materials,4.69,5.082,510.27,daily limit,Strong Buy 4.69 2 nights · momentum B+ · vol 19% (4th pct) Normal · earnings in 38d,2026-12-28
+CCEP,Coca-Cola Europacific Partners,Consumer Staples,4.75,5.081,116.6,daily limit,Strong Buy 4.75 2 nights · momentum A · vol 24% (24th pct) Normal · earnings in 52d,2026-12-28
+TRGP,Targa Resources,Energy,4.78,5.078,315.61,daily limit,Strong Buy 4.78 2 nights · momentum A+ · vol 30% (38th pct) Elevated · earnings in 52d,2026-12-28
+NUE,Nucor,Materials,4.83,5.069,278.66,daily limit,Strong Buy 4.83 2 nights · momentum A+ · vol 34% (50th pct) Elevated · earnings in 30d,2026-12-28
+NTAP,NetApp,Information Technology,4.77,5.054,200.73,daily limit,Strong Buy 4.77 2 nights · momentum A · vol 51% (34th pct) Elevated · earnings in 66d,2026-12-28
+TKO,TKO Group Holdings,Communication Services,4.76,5.053,225.37,daily limit,Strong Buy 4.76 2 nights · momentum A- · vol 33% (30th pct) Normal · earnings in 58d,2026-12-28
+ANET,Arista Networks,Information Technology,4.85,5.053,234.69,daily limit,Strong Buy 4.85 2 nights · momentum A+ · vol 60% (57th pct) Normal · earnings in 43d,2026-12-28
+ADP,Automatic Data Processing,Industrials,4.64,4.994,319.25,daily limit,Strong Buy 4.64 2 nights · momentum A · vol 28% (26th pct) Normal · earnings in 30d,2026-12-28
+REGN,Regeneron Pharmaceuticals,Health Care,4.75,4.968,1040.0,daily limit,Strong Buy 4.75 2 nights · momentum A · vol 33% (52th pct) Calm · earnings in 32d,2026-12-28
+AMGN,Amgen,Health Care,4.7,4.957,474.83,daily limit,Strong Buy 4.70 2 nights · momentum B+ · vol 29% (28th pct) Calm · earnings in 36d,2026-12-28
+CSX,CSX Corporation,Industrials,4.66,4.944,49.82,daily limit,Strong Buy 4.66 2 nights · momentum B- · vol 24% (8th pct) Normal · earnings in 31d,2026-12-28
+DUK,Duke Energy,Utilities,4.57,4.936,129.1,daily limit,Strong Buy 4.57 2 nights · momentum A- · vol 17% (10th pct) Normal · earnings in 43d,2026-12-28
+CPAY,Corpay,Financials,4.83,4.93,470.14,daily limit,Strong Buy 4.83 2 nights · momentum A+ · vol 36% (78th pct) Normal · earnings in 37d,2026-12-28
+CME,CME Group,Financials,4.61,4.912,321.86,daily limit,Strong Buy 4.61 2 nights · momentum A · vol 25% (32th pct) Calm · earnings in 37d,2026-12-28
+SO,Southern Company,Utilities,4.62,4.886,94.43,daily limit,Strong Buy 4.62 2 nights · momentum B+ · vol 18% (27th pct) Normal · earnings in 59d,2026-12-28
+NDSN,Nordson Corporation,Industrials,4.6,4.879,323.58,daily limit,Strong Buy 4.60 2 nights · momentum B · vol 25% (16th pct) Elevated · earnings in 51d,2026-12-28
+TXN,Texas Instruments,Information Technology,4.53,4.783,295.19,daily limit,Strong Buy 4.53 2 nights · momentum B+ · vol 49% (28th pct) Elevated · earnings in 29d,2026-12-28
+HPE,Hewlett Packard Enterprise,Information Technology,4.65,4.734,49.92,daily limit,Strong Buy 4.65 2 nights · momentum A- · vol 67% (67th pct) Elevated · earnings in 64d,2026-12-28
+SPG,Simon Property Group,Real Estate,4.51,4.712,224.09,daily limit,Strong Buy 4.51 2 nights · momentum B- · vol 20% (17th pct) Normal · earnings in 35d,2026-12-28
+BR,Broadridge Financial Solutions,Industrials,4.51,4.706,197.42,daily limit,Strong Buy 4.51 2 nights · momentum A- · vol 31% (44th pct) Normal · earnings in 36d,2026-12-28
+TPR,"Tapestry, Inc.",Consumer Discretionary,4.75,4.66,130.84,daily limit,Strong Buy 4.75 2 nights · momentum B- · vol 42% (76th pct) Normal · earnings in 38d,2026-12-28
