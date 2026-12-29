@@ -198,3 +198,33 @@ def normalize_ticker(ticker, market=None):
     if market == "in":
         return t + ".NS"
     return t.replace(".", "-")           # BRK.B -> BRK-B (Yahoo style)
+
+# ---------------------------------------------------------------------------
+# NEW v2.6: buy / sell recommendation rules (see quantrating/recommend.py).
+# Model signals for an educational project - not investment advice.
+# ---------------------------------------------------------------------------
+RECOMMEND = {
+    "buy": {
+        "ratings": ["Strong Buy"],        # add "Buy" to widen the net
+        "min_score": 4.5,
+        "min_momentum": "B-",             # momentum grade at least
+        "min_revisions": None,            # e.g. "C+"
+        "exclude_regimes": ["Extreme"],   # 20-day volatility regime (v2.4)
+        "max_vol_sector_pct": 80,         # 1-year volatility percentile within the sector
+        "max_vol_1y": None,               # e.g. 0.60 for an absolute cap
+        "earnings_blackout_days": 5,      # skip if a report is due within N days (v2.5)
+        "confirm_days": 2,                # rating held N nights in a row
+        "max_new_per_day": 5,
+        "max_open": 20,
+        "max_per_sector": 4,
+        "cooldown_days": 10,              # no re-buy within N days of a sell
+    },
+    "sell": {
+        "ratings": ["Sell", "Strong Sell"],
+        "confirm_days": {"Sell": 1, "Strong Sell": 1},   # 2 = only after two nights in a row
+        "review_ratings": ["Hold"],       # keep, but flag REVIEW
+        "review_regimes": ["Extreme"],
+        "vol_stop_k": None,               # e.g. 2.5: sell if price < high since entry by 2.5 sigma
+    },
+    "rank": {"score": 1.0, "momentum": 0.5, "vol_penalty": 0.5},
+}

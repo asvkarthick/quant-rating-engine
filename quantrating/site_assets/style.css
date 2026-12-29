@@ -140,3 +140,19 @@ th.gh,td.gc{text-align:center;padding-left:4px;padding-right:4px}
 .enote{font-size:11.5px;margin-top:4px}
 .etw{overflow-x:auto;-webkit-overflow-scrolling:touch}.etab td,.etab th{white-space:nowrap}
 @media (max-width:600px){.etab th,.etab td{padding:5px 6px;font-size:12px}.enext{gap:10px;padding:8px 10px}}
+
+/* NEW v2.6: signals */
+.signals{margin-top:6px}.sigwarn{background:#fff7e0;border:1px solid #f0d58a;color:#6b4e00;border-radius:8px;padding:9px 12px;font-size:13px;margin-bottom:12px}
+.skpis{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.skpi{flex:1;min-width:110px;border:1px solid #e3e8ee;border-radius:10px;padding:8px 10px;background:#fff}
+.skpi b{display:block;font-size:20px}.skpi span{font-size:11.5px;color:#5d6b78}
+.svtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.svtabs button{border:1px solid #d5dbe1;background:#fff;border-radius:16px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
+.svtabs button.on{background:#0b6b3a;border-color:#0b6b3a;color:#fff}
+.swrap{overflow-x:auto;border:1px solid #e3e8ee;border-radius:10px;background:#fff}
+.stab{width:100%;border-collapse:collapse;font-size:13px}.stab th{font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:#5d6b78;text-align:left;padding:8px 10px;border-bottom:1px solid #e3e8ee;white-space:nowrap}
+.stab td{padding:8px 10px;border-bottom:1px solid #f0f2f5;white-space:nowrap}.stab tr[data-t]{cursor:pointer}.stab tr[data-t]:hover{background:#f6f9fc}
+.stab .num{text-align:right}.stab .swhy{white-space:normal;min-width:220px;color:#3d4a56;font-size:12px}
+.stab .tk{display:block;font-weight:700}.stab .nm{display:block;color:#5d6b78;font-size:11.5px}
+.sact{display:inline-block;color:#fff;border-radius:4px;padding:1px 6px;font-size:10.5px;font-weight:800;letter-spacing:.02em}
+.sact.buy{background:#0b8a5a}.sact.sell{background:#d33a2c}.sact.review{background:#d9a21b}
+.srules{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;padding:12px 14px}.srules h4{margin:0 0 6px}.srules ul{margin:0;padding-left:18px;font-size:13px}
+.sigbadge{margin:8px 0;border-radius:8px;padding:8px 10px;font-size:13px;border:1px solid #e3e8ee}.sigbadge.op{background:#e6f6ec}.sigbadge.rv{background:#fff7e0}.sigbadge.cl{background:#fdeceb}

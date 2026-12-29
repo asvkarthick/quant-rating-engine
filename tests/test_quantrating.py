@@ -719,3 +719,191 @@ def test_cli_earnings(tmp_path, capsys, monkeypatch):
     r = pd.read_csv(o / "us" / "latest_ratings.csv", index_col=0)
     n30 = int(((r["days_to_earnings"] >= 0) & (r["days_to_earnings"] <= 30)).sum())
     assert f"{n30} stock(s)" in out
+
+
+# ---------------------------------------------------------------------------
+# NEW v2.6: buy / sell recommendation signals
+# ---------------------------------------------------------------------------
+import importlib.util as _ilu                    # noqa: E402
+from quantrating import recommend as RC          # noqa: E402
+
+
+def _demo():
+    p = os.path.join(os.path.dirname(__file__), "..", "examples", "signals_demo.py")
+    spec = _ilu.spec_from_file_location("signals_demo", p)
+    mod = _ilu.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_signal_scenario_buy_review_sell_cooldown():
+    led, ev = _demo().run(verbose=False)
+    got = [(e.date, e.action, e.ticker) for _, e in ev.iterrows()]
+    assert got == [("2026-12-02", "BUY", "AAA"), ("2026-12-02", "BUY", "FFF"),
+                   ("2026-12-03", "REVIEW", "FFF"),
+                   ("2026-12-04", "SELL", "FFF"), ("2026-12-04", "BUY", "BBB"),
+                   ("2026-12-07", "REVIEW", "AAA"),
+                   ("2026-12-08", "SELL", "AAA"), ("2026-12-08", "BUY", "DDD")]
+    aaa = led[led.ticker == "AAA"].iloc[0]
+    assert aaa.close_reason == "rating Sell" and aaa.open_price == 102 and aaa.close_price == 95
+    assert aaa.open_return == pytest.approx(95 / 102 - 1) and aaa.bench_return == pytest.approx(5075 / 5020 - 1)
+    assert led[led.ticker == "FFF"].iloc[0].close_reason == "rating Strong Sell"
+    assert "FFF" not in set(led.loc[led.closed.isna(), "ticker"])          # cool-down
+    assert not ({"CCC", "EEE"} & set(led.ticker))                          # momentum C, Extreme vol
+
+
+def _frame(rows):
+    base = {"name": "X", "sector": "Industrials", "quant_rating": "Strong Buy", "quant_score": 4.7, "momentum_grade": "A",
+            "momentum": 80, "vol_regime": "Normal", "vol_sector_pct": 40, "vol_1y": 0.3, "days_to_earnings": 50, "price": 10.0}
+    return pd.DataFrame.from_dict({t: {**base, **r} for t, r in rows.items()}, orient="index")
+
+
+def test_buy_filters_and_missing_data():
+    c = RC.cfg()
+    ok = lambda r, prev="Strong Buy": RC.buy_check({**_frame({"A": r}).loc["A"].to_dict()}, prev, c)[0]
+    assert ok({}) and not ok({}, prev="Buy")                               # confirmation
+    assert not ok({"momentum_grade": "C+"}) and ok({"momentum_grade": "B-"})
+    assert not ok({"vol_regime": "Extreme"}) and not ok({"vol_sector_pct": 81}) and ok({"vol_sector_pct": 80})
+    assert not ok({"days_to_earnings": 5}) and ok({"days_to_earnings": 6}) and ok({"days_to_earnings": -1})
+    assert ok({"vol_regime": np.nan, "vol_sector_pct": np.nan, "days_to_earnings": np.nan})  # old history
+    assert not ok({"price": np.nan}) and not ok({"quant_rating": "Buy"})
+    c2 = RC.cfg({"buy": {"ratings": ["Strong Buy", "Buy"], "min_score": 4.0}})
+    assert RC.buy_check(_frame({"A": {"quant_rating": "Buy", "quant_score": 4.2}}).loc["A"].to_dict(), "Buy", c2)[0]
+
+
+def test_caps_sector_limit_and_ranking():
+    rows = {f"T{i:02d}": {"sector": "Energy" if i < 6 else "Utilities", "quant_score": 4.5 + i / 100} for i in range(12)}
+    today = _frame(rows)
+    led, ev = RC.step(pd.DataFrame(columns=RC.LEDGER_COLS), pd.DataFrame(columns=RC.EVENT_COLS), today, today,
+                      "2026-12-01", "us", 100.0)
+    assert len(led) == 5                                                    # max_new_per_day
+    assert (led.sector == "Energy").sum() <= 4
+    assert list(led.ticker)[:4] == ["T11", "T10", "T09", "T08"]             # highest conviction first
+    c = RC.cfg({"buy": {"max_new_per_day": 50, "max_open": 7}})
+    led2, _ = RC.step(pd.DataFrame(columns=RC.LEDGER_COLS), pd.DataFrame(columns=RC.EVENT_COLS), today, today,
+                      "2026-12-01", "us", 100.0, c)
+    assert len(led2) == 7 and (led2.sector == "Utilities").sum() == 4      # T06-T11: capped at 4
+    assert set(led2.ticker) == {"T11", "T10", "T09", "T08", "T05", "T04", "T03"}
+
+
+def test_sell_variants_not_rated_confirm_and_vol_stop():
+    E0 = pd.DataFrame(columns=RC.EVENT_COLS)
+    day1 = _frame({"A": {}, "B": {}})
+    led, ev = RC.step(pd.DataFrame(columns=RC.LEDGER_COLS), E0, day1, day1, "2026-12-01", "us", 100.0)
+    # A disappears, B rated Sell but needs 2 nights
+    c = RC.cfg({"sell": {"confirm_days": {"Sell": 2, "Strong Sell": 1}}})
+    day2 = _frame({"B": {"quant_rating": "Sell", "quant_score": 2.0}})
+    l2, e2 = RC.step(led, ev, day2, day1, "2026-12-02", "us", 101.0, c, {"B": 1})
+    assert l2.set_index("ticker").at["A", "close_reason"] == "not rated any more"
+    assert l2.set_index("ticker").at["B", "status"] == "review"
+    l3, e3 = RC.step(l2, e2, day2, day2, "2026-12-03", "us", 102.0, c, {"B": 2})
+    assert l3.set_index("ticker").at["B", "close_reason"] == "rating Sell 2 nights"
+    # volatility stop
+    cv = RC.cfg({"sell": {"vol_stop_k": 2.5}})
+    l4, e4 = RC.step(pd.DataFrame(columns=RC.LEDGER_COLS), E0, _frame({"C": {"price": 100.0}}), _frame({"C": {}}),
+                     "2026-12-01", "us", 100.0, cv)
+    l5, _ = RC.step(l4, e4, _frame({"C": {"price": 92.0}}), None, "2026-12-03", "us", 100.0, cv)
+    assert l5.iloc[0].close_reason.startswith("volatility stop")          # -8% vs 2.5*0.3*sqrt(2/252) = -6.7%
+
+
+def test_update_is_idempotent_and_rewinds(tmp_path):
+    out, hist = tmp_path / "out", tmp_path / "hist"
+    for d in ("2026-12-14", "2026-12-15"):
+        E.run_nightly("in", offline=True, as_of=d, limit=40, out_root=str(out), history_root=str(hist), etfs=False)
+    a = pd.read_csv(out / "in" / "recommendations.csv")
+    e = pd.read_csv(out / "in" / "signals.csv")
+    assert len(a) > 0 and (a.opened == "2026-12-15").all()               # 12-14 had no earlier history
+    E.run_nightly("in", offline=True, as_of="2026-12-15", limit=40, out_root=str(out), history_root=str(hist), etfs=False)
+    pd.testing.assert_frame_equal(a, pd.read_csv(out / "in" / "recommendations.csv"))
+    pd.testing.assert_frame_equal(e, pd.read_csv(out / "in" / "signals.csv"))
+    h = pd.read_csv(hist / "in" / "2026-12-15.csv", index_col=0)
+    assert {"price", "sector", "vol_regime", "days_to_earnings"} <= set(h.columns)   # Q1: prices in history
+    assert json.load(open(out / "in" / "meta.json"))["bench_close"] > 0
+    # rewind: a close on a later date is undone when that date is re-run
+    led, ev = RC.load_ledger("in", str(out))
+    t = led.iloc[0].ticker
+    led.loc[0, ["closed", "close_reason", "status"]] = ["2026-12-16", "test", "closed"]
+    l2, _ = RC.rewind(led, ev, "2026-12-16")
+    assert l2.loc[l2.ticker == t, "closed"].isna().all()
+
+
+def test_site_and_cli_recommend(tmp_path, capsys, monkeypatch):
+    out, hist, site = tmp_path / "out", tmp_path / "hist", tmp_path / "site"
+    for d in ("2026-12-14", "2026-12-15"):
+        E.run_nightly("us", offline=True, as_of=d, limit=60, out_root=str(out), history_root=str(hist), etfs=False)
+    W.build_site(str(site), markets=["us"], out_root=str(out), history_root=str(hist))
+    js = (site / "data" / "signals_us.js").read_text()
+    p = json.loads(js.split("=", 2)[2].rstrip(";\n"))
+    assert p["open"] and p["events"][0]["a"] == "BUY" and "not investment advice" in p["disclaimer"]
+    assert any("momentum grade" in x for x in p["rules"]["buy"])
+    monkeypatch.setattr(W, "OUT_ROOT", str(out))                          # default out_root (CLI `site`)
+    monkeypatch.setattr(W, "HISTORY_ROOT", str(hist))
+    W.build_site(str(tmp_path / "site2"), markets=["us"])
+    assert (tmp_path / "site2" / "data" / "signals_us.js").exists()
+    monkeypatch.setattr(CLI, "OUT_ROOT", str(out))
+    monkeypatch.setattr(E, "HISTORY_ROOT", str(hist))
+    cli(["recommend", "--market", "us"])
+    o = capsys.readouterr().out
+    assert "NEW BUY" in o and "Open recommendations" in o and "not investment advice" in o
+    cli(["recommend", "--market", "us", "--closed", "--csv", str(tmp_path / "c.csv")])
+    assert "Closed recommendations (0)" in capsys.readouterr().out
+    before = (out / "us" / "recommendations.csv").read_text()
+    cli(["recommend", "--market", "us", "--update", "--dry-run"])
+    assert (out / "us" / "recommendations.csv").read_text() == before
+    cli(["recommend", "--market", "us", "--replay", "--dry-run"])
+    assert "Signals" in capsys.readouterr().out
+
+
+def test_sell_after_reload_from_csv(tmp_path):
+    out, hist = tmp_path / "out", tmp_path / "hist"
+    for d in ("2026-12-14", "2026-12-15"):
+        E.run_nightly("in", offline=True, as_of=d, limit=40, out_root=str(out), history_root=str(hist), etfs=False)
+    led, _ = RC.load_ledger("in", str(out))
+    t = led.iloc[0].ticker
+    r = pd.read_csv(out / "in" / "latest_ratings.csv", index_col=0)
+    r.loc[t, ["quant_rating", "quant_score"]] = ["Strong Sell", 1.2]       # downgrade the next night
+    r["price"] = r["price"] * 1.02
+    led2, ev2 = RC.update("in", str(out), str(hist), day="2026-12-16", bench_close=23000.0, today=r)
+    row = led2.set_index("ticker").loc[t]
+    assert row.status == "closed" and row.close_reason == "rating Strong Sell" and row.closed == "2026-12-16"
+    assert row.open_return == pytest.approx(0.02, abs=1e-9)
+    assert list(ev2[ev2.date == "2026-12-16"].action) == ["SELL"]
+    led3, _ = RC.load_ledger("in", str(out))                               # round trip
+    assert led3.set_index("ticker").at[t, "close_reason"] == "rating Strong Sell"
+
+
+# ---------------------------------------------------------------------------
+# NEW v2.6.1: partial sessions and dates going backwards
+# ---------------------------------------------------------------------------
+def test_drop_partial_session_only_while_market_open():
+    def raw():
+        return {"A": {"close": {"dates": ["2026-12-18", "2026-12-21"], "values": [1.0, 2.0]}},
+                "B": {"close": {"dates": ["2026-12-18"], "values": [1.0]}}}
+    r = raw()                                             # Mon 14:24 IST: NSE open -> drop today's bar
+    assert E.drop_partial_session(r, "in", now=pd.Timestamp("2026-12-21 08:54", tz="UTC")) == 1
+    assert r["A"]["close"]["dates"] == ["2026-12-18"] and r["B"]["close"]["dates"] == ["2026-12-18"]
+    r = raw()                                             # 17:17 IST: closed (+30 min grace) -> keep
+    assert E.drop_partial_session(r, "in", now=pd.Timestamp("2026-12-21 11:47", tz="UTC")) == 0
+    r = raw()                                             # 15:45 IST: within the grace period -> drop
+    assert E.drop_partial_session(r, "in", now=pd.Timestamp("2026-12-21 10:15", tz="UTC")) == 1
+    r = {"A": {"close": {"dates": ["2026-12-21"], "values": [1.0]}}}   # US: 11:00 ET open
+    assert E.drop_partial_session(r, "us", now=pd.Timestamp("2026-12-21 16:00", tz="UTC")) == 1
+    r = {"A": {"close": {"dates": ["2026-12-21"], "values": [1.0]}}}   # US: 18:17 ET -> keep
+    assert E.drop_partial_session(r, "us", now=pd.Timestamp("2026-12-21 23:17", tz="UTC")) == 0
+
+
+def test_older_data_keeps_previous_results_and_ledger(tmp_path, monkeypatch):
+    out, hist = tmp_path / "out", tmp_path / "hist"
+    for d in ("2026-12-17", "2026-12-18"):
+        E.run_nightly("in", offline=True, as_of=d, limit=30, out_root=str(out), history_root=str(hist), etfs=False)
+    before = (out / "in" / "recommendations.csv").read_text()
+    # a live run whose newest bar is older than the saved results must not overwrite them
+    real = E.synthetic_market
+    monkeypatch.setattr(E, "fetch_market", lambda tk, b, **k: real(E.load_universe("in").loc[tk], b, as_of="2026-12-17"))
+    with pytest.raises(RuntimeError, match="older than the saved results"):
+        E.run_nightly("in", offline=False, limit=30, out_root=str(out), history_root=str(hist), etfs=False)
+    assert json.load(open(out / "in" / "meta.json"))["as_of"] == "2026-12-18"
+    assert (out / "in" / "recommendations.csv").read_text() == before
+    # the signal step on its own also refuses to rewind
+    led, ev = RC.update("in", str(out), str(hist), day="2026-12-17")
+    assert (out / "in" / "recommendations.csv").read_text() == before

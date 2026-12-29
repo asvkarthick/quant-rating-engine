@@ -117,6 +117,7 @@
       b.disabled = b.dataset.k === "etfs" && !hasEtf(m);
     });
     buildHead();
+    loadSignals(m, function () { if (S.tab === "signals") render(); });   /* NEW v2.6: small file, prefetch */
     loadMarket(key(), function () { initMarket(); render(); openFromHash(); });
   }
 
@@ -133,6 +134,11 @@
     var d = data(), meta = d.meta;
     var etf = S.kind === "etfs";                                         /* CHANGED: ETF view */
     $("title").textContent = "Quant Ratings · " + meta.name + (etf ? " · ETFs" : "");
+    $("sigtab").style.display = etf ? "none" : "";                                 /* NEW v2.6: stocks only */
+    if (etf && S.tab === "signals") {
+      S.tab = "all";
+      Array.prototype.forEach.call($("tabs").children, function (x) { x.classList.toggle("on", x.dataset.tab === "all"); });
+    }
     $("asof").innerHTML = "Data as of <b>" + esc(meta.as_of) + "</b> · " + d.rows.length + (etf ? " ETFs" : " stocks") + " · momentum vs " +
       esc(meta.benchmark) + " · source: " + esc(meta.source);
     var secs = {}; d.rows.forEach(function (r) { secs[etf ? r.c : r.s] = 1; });
@@ -187,6 +193,10 @@
 
   function render() {
     var d = data(); if (!d) return;
+    var sigView = S.tab === "signals" && S.kind !== "etfs";                 /* NEW v2.6 */
+    [".filters", ".tablewrap", ".more"].forEach(function (q) { var el = document.querySelector(q); if (el) el.style.display = sigView ? "none" : ""; });
+    $("signals").style.display = sigView ? "" : "none";
+    if (sigView) return renderSignals();
     var rows = rowsForView(), cur = d.meta.currency;
     $("count").textContent = rows.length + " stock" + (rows.length === 1 ? "" : "s");
     var html = rows.slice(0, S.shown).map(function (r) {
@@ -260,6 +270,7 @@
       '<div class="d-score"><span class="big">' + (r.sc == null ? "–" : r.sc.toFixed(2)) + "</span>" + badge(r.r) + prev +
       (r.d ? ' <span class="sub">· ' + r.d + " day(s) at this rating</span>" : "") + "</div>" +
       (r.cap ? '<div class="capnote">Held at Hold by the weakest-link rule: <b>' + esc(r.cap) + "</b>.</div>" : "") +
+      sigBadge(r.t, cur) +                                                                        /* NEW v2.6 */
       '<div id="pchart" class="pchart"><p class="sub">Loading price chart…</p></div>' +      /* NEW v2.2 */
       '<div class="fgrid">' + fcards + "</div>" +
       '<div id="kstats"></div>' +                                                               /* NEW v2.2 */
@@ -270,6 +281,80 @@
     showDrawer(t);
     loadChart(S.market, t);                                                                     /* NEW v2.2 */
     loadHist(key(), t, d.hist.dates, d.hist.scores[t] || []);                                   /* NEW v2.3 */
+  }
+
+  /* ---------- NEW v2.6: buy / sell signals ---------- */
+  var SIGV = "tonight";
+  function loadSignals(m, cb) {
+    window.QR_SIG = window.QR_SIG || {};
+    if (m in window.QR_SIG) return cb && cb();
+    var s = document.createElement("script");
+    s.src = "data/signals_" + m + ".js?v=" + encodeURIComponent(window.QR_BUILT || "");
+    s.onload = function () { if (!(m in window.QR_SIG)) window.QR_SIG[m] = null; if (cb) cb(); };
+    s.onerror = function () { window.QR_SIG[m] = null; if (cb) cb(); };
+    document.body.appendChild(s);
+  }
+  function pctS(v) {
+    if (v == null) return "–";
+    v = Math.round(v * 1000) / 1000;                                   /* -0.0% -> 0.0% */
+    return '<span class="' + (v > 0 ? "up" : v < 0 ? "down" : "") + '">' + (v > 0 ? "+" : "") + (v === 0 ? "0.0" : (v * 100).toFixed(1)) + "%</span>";
+  }
+  function moneyS(v, cur) { return v == null ? "–" : (cur === "INR" ? "₹" : "$") + fmtNum(v, 2); }
+  function actChip(a) { return '<span class="sact ' + a.toLowerCase() + '">' + a + "</span>"; }
+  function sigBadge(t, cur) {
+    var p = (window.QR_SIG || {})[S.market]; if (!p) return "";
+    var o = p.open.filter(function (x) { return x.t === t; })[0];
+    if (o) return '<div class="sigbadge ' + (o.st === "review" ? "rv" : "op") + '">' + actChip(o.st === "review" ? "REVIEW" : "BUY") +
+      " Model buy signal since <b>" + esc(fmtD(o.od)) + "</b> at " + moneyS(o.op, cur) + " · " + pctS(o.ret) + " (" + esc(data().meta.benchmark) + " " + pctS(o.br) + ")" +
+      (o.rv ? " · review: " + esc(o.rv) : "") + ' <span class="sub">· educational only</span></div>';
+    var c = p.closed.filter(function (x) { return x.t === t; })[0];
+    if (c && daysTo(c.cd) >= -30) return '<div class="sigbadge cl">' + actChip("SELL") + " Model sell signal on <b>" + esc(fmtD(c.cd)) + "</b> (" + esc(c.cr) +
+      ") · held " + c.dh + " days · " + pctS(c.ret) + ' <span class="sub">· educational only</span></div>';
+    return "";
+  }
+  function renderSignals() {
+    var box = $("signals"), m = S.market, d = data(), cur = d.meta.currency;
+    if (!window.QR_SIG || !(m in window.QR_SIG)) { box.innerHTML = '<p class="sub">Loading signals…</p>'; return loadSignals(m, render); }
+    var p = window.QR_SIG[m];
+    $("count").textContent = "";
+    if (!p) { box.innerHTML = '<div class="sigwarn">No signals yet for this market. They start after two nightly runs with v2.6 or later.</div>'; return; }
+    var s = p.sum, tonight = p.events.filter(function (e) { return e.d === p.asof; });
+    var views = [["tonight", "Tonight (" + tonight.length + ")"], ["open", "Open (" + p.open.length + ")"], ["closed", "Closed (" + p.closed.length + ")"],
+                 ["events", "All signals (" + p.events.length + ")"], ["rules", "Rules"]];
+    var kp = function (v, l) { return '<div class="skpi"><b>' + v + "</b><span>" + l + "</span></div>"; };
+    var html = '<div class="sigwarn">⚠ ' + esc(p.disclaimer) + " Signals follow fixed rules on the quant rating, momentum and volatility; they do not know your situation.</div>" +
+      '<div class="skpis">' + kp(p.open.length, "open") + kp(s.review, "under review") + kp(s.closed, "closed") +
+      kp(s.win_rate == null ? "–" : Math.round(s.win_rate * 100) + "%", "closed with a gain") + kp(s.avg_return == null ? "–" : pctS(s.avg_return), "avg closed return") +
+      kp(s.avg_excess == null ? "–" : pctS(s.avg_excess), "vs index (closed)") + kp(s.open_avg_return == null ? "–" : pctS(s.open_avg_return), "avg open return") + "</div>" +
+      '<div class="svtabs">' + views.map(function (v) { return '<button data-v="' + v[0] + '"' + (SIGV === v[0] ? ' class="on"' : "") + ">" + v[1] + "</button>"; }).join("") + "</div>";
+    var evRow = function (e) {
+      return '<tr data-t="' + esc(e.t) + '"><td>' + esc(fmtD(e.d)) + "</td><td>" + actChip(e.a) + '</td><td><span class="tk">' + esc(e.t.replace(/\.NS$/, "")) + '</span><span class="nm">' + esc(e.n) +
+        "</span></td><td>" + badge(e.r) + '</td><td class="num">' + (e.sc == null ? "–" : e.sc.toFixed(2)) + '</td><td class="num">' + moneyS(e.p, cur) +
+        '</td><td class="num">' + (e.a === "BUY" ? "" : pctS(e.ret)) + '</td><td class="swhy">' + esc(e.why) + "</td></tr>";
+    };
+    var evHead = '<tr><th>Date</th><th>Signal</th><th>Stock</th><th>Rating</th><th class="num">Score</th><th class="num">Price</th><th class="num">Return</th><th>Reason</th></tr>';
+    var body = "";
+    if (SIGV === "tonight") body = tonight.length ? '<table class="stab">' + evHead + tonight.map(evRow).join("") + "</table>" : '<p class="sub">No new signals on ' + esc(fmtD(p.asof)) + ".</p>";
+    else if (SIGV === "events") body = '<table class="stab">' + evHead + p.events.map(evRow).join("") + "</table>";
+    else if (SIGV === "open" || SIGV === "closed") {
+      var list = SIGV === "open" ? p.open : p.closed;
+      body = list.length ? '<table class="stab"><tr><th>Stock</th><th>Status</th><th>Opened</th><th class="num">Entry</th><th class="num">' + (SIGV === "open" ? "Now" : "Exit") +
+        '</th><th class="num">Return</th><th class="num">Index</th><th class="num">Excess</th><th class="num">Days</th><th>Rating</th><th>' + (SIGV === "open" ? "Note" : "Closed · reason") + "</th></tr>" +
+        list.map(function (o) {
+          return '<tr data-t="' + esc(o.t) + '"><td><span class="tk">' + esc(o.t.replace(/\.NS$/, "")) + '</span><span class="nm">' + esc(o.n) + "</span></td><td>" +
+            actChip(o.st === "closed" ? "SELL" : o.st === "review" ? "REVIEW" : "BUY") + "</td><td>" + esc(fmtD(o.od)) + '</td><td class="num">' + moneyS(o.op, cur) +
+            '</td><td class="num">' + moneyS(o.st === "closed" ? o.cp : o.lp, cur) + '</td><td class="num">' + pctS(o.ret) + '</td><td class="num">' + pctS(o.br) +
+            '</td><td class="num">' + pctS(o.ex) + '</td><td class="num">' + (o.dh == null ? "–" : o.dh) + "</td><td>" + badge(o.lr) + '</td><td class="swhy">' +
+            esc(o.st === "closed" ? fmtD(o.cd) + " · " + o.cr : (o.rv || o.why)) + "</td></tr>";
+        }).join("") + "</table>" : '<p class="sub">None yet.</p>';
+    } else {
+      var li = function (xs) { return "<ul>" + xs.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>"; };
+      body = '<div class="srules"><div><h4>BUY when all of these hold</h4>' + li(p.rules.buy) + '</div><div><h4>SELL an open buy when</h4>' + li(p.rules.sell) +
+        '</div><div><h4>REVIEW (keep, flagged) when</h4>' + li(p.rules.review) + '<p class="sub">Entry and exit prices are the closing prices on the signal night. Returns ignore dividends, costs and taxes.</p></div></div>';
+    }
+    box.innerHTML = html + '<div class="swrap">' + body + "</div>";
+    Array.prototype.forEach.call(box.querySelectorAll(".svtabs button"), function (b) { b.onclick = function () { SIGV = b.dataset.v; renderSignals(); }; });
+    Array.prototype.forEach.call(box.querySelectorAll("tr[data-t]"), function (tr) { tr.onclick = function () { openDetail(tr.dataset.t); }; });
   }
 
   function showDrawer(t) {                                             /* NEW (shared) */

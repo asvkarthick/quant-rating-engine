@@ -184,6 +184,14 @@ def build_site(out_dir="site", markets=("us", "in"), days=365, out_root=None,
             f.write(";\n")
         built.append(m)
         log(f"[site] {m}: {len(payload['rows'])} stocks, {len(payload['hist']['dates'])} history day(s)")
+        from .recommend import site_payload as _sig                         # NEW v2.6
+        sp = _sig(m, out_root or OUT_ROOT)
+        with open(os.path.join(out_dir, "data", f"signals_{m}.js"), "w") as f:
+            f.write("window.QR_SIG=window.QR_SIG||{};window.QR_SIG[%s]=" % json.dumps(m))
+            json.dump(sp, f, separators=(",", ":"), default=str)
+            f.write(";\n")
+        if sp:
+            log(f"[site] {m}: signals - {len(sp['open'])} open, {len(sp['closed'])} closed, {len(sp['events'])} events")
         from .history import write_site_history                            # NEW v2.3
         for etf in (False, True):
             n = write_site_history(m, etf, os.path.join(out_dir, "data", "hist"), days, history_root)

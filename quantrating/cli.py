@@ -5,6 +5,7 @@
   site      build the static website from outputs/ and history/
   earnings  NEW v2.5: next earnings date + last 8 quarters of EPS estimate vs actual,
             or the upcoming earnings calendar of a market
+  recommend NEW v2.6: buy / sell recommendation signals (model output, not advice)
   universe  refresh a universe file (S&P 500, Nifty 500 or Yahoo industries)
 """
 import argparse
@@ -98,7 +99,8 @@ def cmd_rate(a):
 def cmd_nightly(a):
     for m in a.market:
         run_nightly(m, offline=a.offline, as_of=a.as_of, universe_path=a.universe,
-                    limit=a.limit, max_age_days=a.max_age, light=a.light, etfs=not a.no_etfs)
+                    limit=a.limit, max_age_days=a.max_age, light=a.light, etfs=not a.no_etfs,
+                    signals=not a.no_signals)                                  # CHANGED v2.6
 
 
 def cmd_site(a):
@@ -222,6 +224,39 @@ def cmd_earnings(a):                                                 # NEW v2.5
         print(f"\nSaved: {a.csv}")
 
 
+def cmd_recommend(a):                                                # NEW v2.6
+    from . import recommend as RC
+    from .engine import HISTORY_ROOT
+    frames = []
+    for m in a.market:
+        cur = C.MARKETS[m]["currency"]
+        if not os.path.exists(os.path.join(OUT_ROOT, m, "latest_ratings.csv")):
+            print(f"\n[{m}] no results yet - run `python -m quantrating nightly --market {m}` first")
+            continue
+        if a.replay:
+            led, ev = RC.replay(m, HISTORY_ROOT, since=a.since, until=a.until)
+            if not a.dry_run:
+                lp, ep = RC.paths(m, OUT_ROOT)
+                led.to_csv(lp.replace("recommendations.csv", "replay_recommendations.csv"), index=False)
+                ev.to_csv(ep.replace("signals.csv", "replay_signals.csv"), index=False)
+                print(f"[{m}] replay written to outputs/{m}/replay_*.csv (the live ledger is unchanged)")
+            show = ("today", "open", "closed", "summary")
+        elif a.update:
+            led, ev = RC.update(m, OUT_ROOT, HISTORY_ROOT, write=not a.dry_run)
+            show = ("today", "open", "summary")
+        else:
+            led, ev = RC.load_ledger(m, OUT_ROOT)
+            show = ("today",) + (("open",) if a.open or not a.closed else ()) + (("closed",) if a.closed else ()) + ("summary",)
+        meta_p = os.path.join(OUT_ROOT, m, "meta.json")
+        day = None if a.replay else (json.load(open(meta_p)).get("as_of") if os.path.exists(meta_p) else None)
+        print(RC.report(m, led, ev, day=day, show=show, cur=cur))
+        sel = led if (a.open == a.closed) else led[led["closed"].isna()] if a.open else led[led["closed"].notna()]
+        frames.append(sel)
+    if a.csv and frames:
+        pd.concat(frames).to_csv(a.csv, index=False)
+        print(f"\nSaved: {a.csv}")
+
+
 def cmd_universe(a):
     build_universe(a.market, source=a.source, out=a.out, per_industry=a.per_industry)
 
@@ -258,7 +293,25 @@ def main(argv=None):
     n.add_argument("--max-age", type=float, default=1.0, help="re-use cached fundamentals up to N days")
     n.add_argument("--light", action="store_true", help="skip income statements (faster)")
     n.add_argument("--no-etfs", action="store_true", help="NEW: skip the ETF ratings")
+    n.add_argument("--no-signals", action="store_true", help="NEW v2.6: skip the buy / sell signal step")
     n.set_defaults(func=cmd_nightly)
+
+    rc = sub.add_parser("recommend", help="NEW v2.6: buy / sell recommendation signals",
+                        description="Model signals for an educational project - not investment advice. "
+                                    "Examples: recommend --market us | recommend --open | recommend --closed --csv c.csv | "
+                                    "recommend --update | recommend --replay --since 2026-12-11")
+    rc.add_argument("--market", nargs="+", default=["us", "in"], choices=list(C.MARKETS))
+    rc.add_argument("--open", action="store_true", help="list open recommendations")
+    rc.add_argument("--closed", action="store_true", help="list closed recommendations")
+    rc.add_argument("--update", action="store_true",
+                    help="recompute tonight's signals from outputs/<m>/latest_ratings.csv (nightly does this)")
+    rc.add_argument("--dry-run", action="store_true", help="with --update or --replay: print, don't write")
+    rc.add_argument("--replay", action="store_true",
+                    help="rebuild signals from history/<m>/*.csv into outputs/<m>/replay_*.csv (compare rules)")
+    rc.add_argument("--since", help="--replay: first date")
+    rc.add_argument("--until", help="--replay: last date")
+    rc.add_argument("--csv", help="also save the shown recommendations to a CSV file")
+    rc.set_defaults(func=cmd_recommend)
 
     s = sub.add_parser("site", help="build the static website")
     s.add_argument("--out", default="site")
