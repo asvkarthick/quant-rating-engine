@@ -1,0 +1,2 @@
+signal_id,ticker,market,name,sector,status,opened,open_price,open_score,open_rating,open_reason,open_bench,last_date,last_price,last_score,last_rating,last_bench,days_held,open_return,bench_return,excess_return,max_price,drawdown,review_reason,closed,close_price,close_rating,close_reason
+JSWSTEEL.NS-2026-12-29,JSWSTEEL.NS,in,JSW Steel,Materials,open,2026-12-29,1318.9,4.79,Strong Buy,Strong Buy 4.79 2 nights · momentum A+ · vol 25% (38th pct) Normal · earnings in 31d · conviction 5.09,25274.8496,2026-12-29,1318.9,4.79,Strong Buy,25274.8496,0,0.0,0.0,0.0,1318.9,0.0,,,,,
