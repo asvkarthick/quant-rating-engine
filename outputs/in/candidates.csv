@@ -1,3 +1,6 @@
 ticker,name,sector,quant_score,conviction,price,waiting_for,reason,date
-IOC.NS,Indian Oil Corporation,Energy,4.76,4.854,144.0,daily limit,Strong Buy 4.76 2 nights · momentum B- · vol 27% (44th pct) Calm · earnings in 37d,2026-12-29
-INDHOTEL.NS,Indian Hotels,Consumer Discretionary,4.5,4.841,911.0,daily limit,Strong Buy 4.50 2 nights · momentum A- · vol 26% (19th pct) Normal · earnings in 16d,2026-12-29
+BHARTIARTL.NS,Bharti Airtel,Communication Services,4.73,5.059,1957.0,daily limit,Strong Buy 4.73 2 nights · momentum A- · vol 22% (20th pct) Normal · earnings in 35d,2026-12-30
+IOC.NS,Indian Oil Corporation,Energy,4.85,5.005,146.57,daily limit,Strong Buy 4.85 2 nights · momentum B+ · vol 27% (44th pct) Normal · earnings in 36d,2026-12-30
+EICHERMOT.NS,Eicher Motors,Consumer Discretionary,4.7,4.937,8362.5,daily limit,Strong Buy 4.70 2 nights · momentum A- · vol 28% (38th pct) Calm · earnings in 42d,2026-12-30
+INDHOTEL.NS,Indian Hotels,Consumer Discretionary,4.53,4.862,907.0,daily limit,Strong Buy 4.53 2 nights · momentum A- · vol 26% (19th pct) Calm · earnings in 15d,2026-12-30
+LT.NS,Larsen & Toubro,Industrials,4.5,4.696,4187.5,daily limit,Strong Buy 4.50 2 nights · momentum B- · vol 26% (20th pct) Calm · earnings in 29d,2026-12-30

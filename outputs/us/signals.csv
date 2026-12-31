@@ -1,3 +1,4 @@
 date,action,ticker,name,sector,price,quant_score,quant_rating,reason,signal_id,return,bench_return,pick,tier
 2026-12-28,BUY,MAR,Marriott International,Consumer Discretionary,406.12,4.83,Strong Buy,Strong Buy 4.83 2 nights · momentum B+ · vol 26% (10th pct) Calm · earnings in 43d · conviction 5.16,MAR-2026-12-28,,,new,full
 2026-12-29,BUY,DIS,Walt Disney Company (The),Communication Services,135.5,4.68,Strong Buy,Strong Buy 4.68 2 nights · momentum A+ · vol 27% (4th pct) Normal · earnings in 34d · conviction 5.15,DIS-2026-12-29,,,new,full
+2026-12-30,BUY,LIN,Linde plc,Materials,506.27,4.77,Strong Buy,Strong Buy 4.77 2 nights · momentum B+ · vol 19% (4th pct) Normal · earnings in 36d · conviction 5.15,LIN-2026-12-30,,,new,full
