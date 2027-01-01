@@ -1,5 +1,8 @@
 ticker,name,sector,quant_score,conviction,price,waiting_for,reason,date
-IOC.NS,Indian Oil Corporation,Energy,4.84,4.995,147.3,daily limit,Strong Buy 4.84 2 nights · momentum B+ · vol 27% (44th pct) Calm · earnings in 35d,2026-12-31
-BAJAJ-AUTO.NS,Bajaj Auto,Consumer Discretionary,4.69,4.951,10840.0,daily limit,Strong Buy 4.69 2 nights · momentum B- · vol 26% (12th pct) Normal · earnings in 28d,2026-12-31
-EICHERMOT.NS,Eicher Motors,Consumer Discretionary,4.69,4.927,8485.5,daily limit,Strong Buy 4.69 2 nights · momentum A- · vol 28% (38th pct) Calm · earnings in 41d,2026-12-31
-INDHOTEL.NS,Indian Hotels,Consumer Discretionary,4.52,4.851,925.3,daily limit,Strong Buy 4.52 2 nights · momentum A- · vol 26% (19th pct) Normal · earnings in 14d,2026-12-31
+LT.NS,Larsen & Toubro Ltd.,Industrials,4.7,5.089,4200.0,daily limit,Strong Buy 4.70 2 nights · momentum B+ · vol 26% (2th pct) Calm · earnings in 28d,2026-12-31
+IOC.NS,Indian Oil Corporation Ltd.,Energy,4.8,5.048,147.3,daily limit,Strong Buy 4.80 2 nights · momentum B+ · vol 27% (26th pct) Calm · earnings in 35d,2026-12-31
+BAJAJ-AUTO.NS,Bajaj Auto Ltd.,Consumer Discretionary,4.73,5.016,10840.0,daily limit,Strong Buy 4.73 2 nights · momentum B- · vol 26% (7th pct) Normal · earnings in 28d,2026-12-31
+EICHERMOT.NS,Eicher Motors Ltd.,Consumer Discretionary,4.64,4.964,8485.5,daily limit,Strong Buy 4.64 2 nights · momentum B+ · vol 28% (13th pct) Calm · earnings in 41d,2026-12-31
+INDHOTEL.NS,Indian Hotels Co. Ltd.,Consumer Discretionary,4.56,4.958,925.3,daily limit,Strong Buy 4.56 2 nights · momentum A- · vol 26% (8th pct) Normal · earnings in 14d,2026-12-31
+BHEL.NS,Bharat Heavy Electricals Ltd.,Industrials,4.59,4.765,443.25,daily limit,Strong Buy 4.59 2 nights · momentum A- · vol 39% (49th pct) Normal · earnings in 19d,2026-12-31
+SOLARINDS.NS,Solar Industries India Ltd.,Materials,4.62,4.721,20250.0,daily limit,Strong Buy 4.62 2 nights · momentum A- · vol 37% (65th pct) Calm · earnings in 34d,2026-12-31
