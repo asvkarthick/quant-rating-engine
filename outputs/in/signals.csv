@@ -1,3 +1,5 @@
 date,action,ticker,name,sector,price,quant_score,quant_rating,reason,signal_id,return,bench_return,pick,tier
 2026-12-29,BUY,JSWSTEEL.NS,JSW Steel,Materials,1318.9,4.79,Strong Buy,Strong Buy 4.79 2 nights · momentum A+ · vol 25% (38th pct) Normal · earnings in 31d · conviction 5.09,JSWSTEEL.NS-2026-12-29,,,new,full
 2026-12-30,BUY,SUNPHARMA.NS,Sun Pharmaceutical,Health Care,2206.2,4.77,Strong Buy,Strong Buy 4.77 2 nights · momentum B · vol 21% (8th pct) Elevated · earnings in 29d · conviction 5.09,SUNPHARMA.NS-2026-12-30,,,new,full
+2026-12-31,REVIEW,SUNPHARMA.NS,Sun Pharmaceutical,Health Care,2136.0,4.75,Strong Buy,volatility Extreme,SUNPHARMA.NS-2026-12-30,-0.03181941800380739,0.009220990615986357,,
+2026-12-31,BUY,BHARTIARTL.NS,Bharti Airtel,Communication Services,1962.0,4.72,Strong Buy,Strong Buy 4.72 2 nights · momentum A- · vol 22% (20th pct) Calm · earnings in 34d · conviction 5.05,BHARTIARTL.NS-2026-12-31,,,new,full
