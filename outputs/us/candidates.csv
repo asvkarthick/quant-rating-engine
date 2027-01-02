@@ -1,31 +1,32 @@
 ticker,name,sector,quant_score,conviction,price,waiting_for,reason,date
-DUK,Duke Energy,Utilities,4.71,5.11,127.08,daily limit,Strong Buy 4.71 2 nights · momentum A- · vol 17% (10th pct) Normal · earnings in 40d,2026-12-31
-GRMN,Garmin,Consumer Discretionary,4.82,5.092,285.51,daily limit,Strong Buy 4.82 2 nights · momentum A- · vol 33% (33th pct) Calm · earnings in 48d,2026-12-31
-AMGN,Amgen,Health Care,4.79,5.09,470.33,daily limit,Strong Buy 4.79 2 nights · momentum A- · vol 29% (28th pct) Calm · earnings in 33d,2026-12-31
-NDSN,Nordson Corporation,Industrials,4.72,5.075,317.18,daily limit,Strong Buy 4.72 2 nights · momentum A- · vol 25% (16th pct) Elevated · earnings in 48d,2026-12-31
-TKO,TKO Group Holdings,Communication Services,4.78,5.062,220.12,daily limit,Strong Buy 4.78 2 nights · momentum A- · vol 33% (30th pct) Normal · earnings in 55d,2026-12-31
-TRGP,Targa Resources,Energy,4.75,5.06,311.31,daily limit,Strong Buy 4.75 2 nights · momentum A+ · vol 31% (36th pct) Normal · earnings in 49d,2026-12-31
-NUE,Nucor,Materials,4.82,5.049,273.97,daily limit,Strong Buy 4.82 2 nights · momentum A+ · vol 34% (52th pct) Elevated · earnings in 27d,2026-12-31
-ADP,Automatic Data Processing,Industrials,4.66,5.02,317.76,daily limit,Strong Buy 4.66 2 nights · momentum A+ · vol 28% (26th pct) Normal · earnings in 27d,2026-12-31
-HAS,Hasbro,Consumer Discretionary,4.77,5.013,105.58,daily limit,Strong Buy 4.77 2 nights · momentum A- · vol 33% (35th pct) Normal · earnings in 40d,2026-12-31
-MMM,3M,Industrials,4.67,5.009,185.69,daily limit,Strong Buy 4.67 2 nights · momentum A · vol 28% (24th pct) Normal · earnings in 19d,2026-12-31
-CCEP,Coca-Cola Europacific Partners,Consumer Staples,4.67,4.997,114.22,daily limit,Strong Buy 4.67 2 nights · momentum A- · vol 24% (24th pct) Calm · earnings in 49d,2026-12-31
+DUK,Duke Energy,Utilities,4.71,5.109,127.08,daily limit,Strong Buy 4.71 2 nights · momentum A- · vol 17% (10th pct) Normal · earnings in 40d,2026-12-31
+AMGN,Amgen,Health Care,4.8,5.1,470.33,daily limit,Strong Buy 4.80 2 nights · momentum A- · vol 29% (28th pct) Calm · earnings in 33d,2026-12-31
+GRMN,Garmin,Consumer Discretionary,4.82,5.097,285.51,daily limit,Strong Buy 4.82 2 nights · momentum A- · vol 33% (32th pct) Calm · earnings in 48d,2026-12-31
+NDSN,Nordson Corporation,Industrials,4.73,5.086,317.18,daily limit,Strong Buy 4.73 2 nights · momentum A- · vol 25% (16th pct) Elevated · earnings in 48d,2026-12-31
+NUE,Nucor,Materials,4.83,5.07,273.97,daily limit,Strong Buy 4.83 2 nights · momentum A+ · vol 34% (50th pct) Elevated · earnings in 27d,2026-12-31
+TKO,TKO Group Holdings,Communication Services,4.78,5.061,220.12,daily limit,Strong Buy 4.78 2 nights · momentum A- · vol 33% (30th pct) Normal · earnings in 55d,2026-12-31
+TRGP,Targa Resources,Energy,4.75,5.05,311.31,daily limit,Strong Buy 4.75 2 nights · momentum A+ · vol 31% (38th pct) Normal · earnings in 49d,2026-12-31
+MMM,3M,Industrials,4.69,5.034,185.69,daily limit,Strong Buy 4.69 2 nights · momentum A · vol 28% (23th pct) Normal · earnings in 19d,2026-12-31
+ADP,Automatic Data Processing,Industrials,4.65,5.01,317.76,daily limit,Strong Buy 4.65 2 nights · momentum A+ · vol 28% (26th pct) Normal · earnings in 27d,2026-12-31
+HAS,Hasbro,Consumer Discretionary,4.76,5.009,105.58,daily limit,Strong Buy 4.76 2 nights · momentum A- · vol 33% (34th pct) Normal · earnings in 40d,2026-12-31
+CCEP,Coca-Cola Europacific Partners,Consumer Staples,4.66,4.987,114.22,daily limit,Strong Buy 4.66 2 nights · momentum A- · vol 24% (24th pct) Calm · earnings in 49d,2026-12-31
+ABBV,AbbVie,Health Care,4.63,4.952,290.78,daily limit,Strong Buy 4.63 2 nights · momentum B · vol 25% (8th pct) Calm · earnings in 34d,2026-12-31
 EXPD,Expeditors International,Industrials,4.63,4.941,203.53,daily limit,Strong Buy 4.63 2 nights · momentum A+ · vol 30% (36th pct) Calm · earnings in 47d,2026-12-31
-ABBV,AbbVie,Health Care,4.62,4.939,290.78,daily limit,Strong Buy 4.62 2 nights · momentum B · vol 25% (8th pct) Calm · earnings in 34d,2026-12-31
-GEN,Gen Digital,Information Technology,4.62,4.934,34.59,daily limit,Strong Buy 4.62 2 nights · momentum B+ · vol 44% (17th pct) Normal · earnings in 35d,2026-12-31
-TXN,Texas Instruments,Information Technology,4.62,4.921,283.62,daily limit,Strong Buy 4.62 2 nights · momentum A- · vol 49% (29th pct) Elevated · earnings in 26d,2026-12-31
+TXN,Texas Instruments,Information Technology,4.62,4.923,283.62,daily limit,Strong Buy 4.62 2 nights · momentum A- · vol 49% (28th pct) Elevated · earnings in 26d,2026-12-31
+GEN,Gen Digital,Information Technology,4.6,4.922,34.59,daily limit,Strong Buy 4.60 2 nights · momentum B+ · vol 44% (16th pct) Normal · earnings in 35d,2026-12-31
 SO,Southern Company,Utilities,4.66,4.914,92.63,daily limit,Strong Buy 4.66 2 nights · momentum B+ · vol 18% (27th pct) Calm · earnings in 56d,2026-12-31
+BR,Broadridge Financial Solutions,Industrials,4.67,4.9,196.21,daily limit,Strong Buy 4.67 2 nights · momentum A- · vol 31% (44th pct) Normal · earnings in 33d,2026-12-31
 NDAQ,"Nasdaq, Inc.",Financials,4.7,4.883,114.59,daily limit,Strong Buy 4.70 2 nights · momentum A · vol 29% (58th pct) Normal · earnings in 28d,2026-12-31
-BR,Broadridge Financial Solutions,Industrials,4.65,4.874,196.21,daily limit,Strong Buy 4.65 2 nights · momentum A- · vol 31% (45th pct) Normal · earnings in 33d,2026-12-31
+SPG,Simon Property Group,Real Estate,4.63,4.877,218.4,daily limit,Strong Buy 4.63 2 nights · momentum B · vol 20% (17th pct) Normal · earnings in 32d,2026-12-31
 SJM,J.M. Smucker Company (The),Consumer Staples,4.63,4.854,128.47,daily limit,Strong Buy 4.63 2 nights · momentum A+ · vol 29% (53th pct) Calm · earnings in 56d,2026-12-31
-GM,General Motors,Consumer Discretionary,4.61,4.852,90.31,daily limit,Strong Buy 4.61 2 nights · momentum A+ · vol 36% (49th pct) Normal · earnings in 27d,2026-12-31
-SPG,Simon Property Group,Real Estate,4.61,4.851,218.4,daily limit,Strong Buy 4.61 2 nights · momentum B · vol 20% (17th pct) Normal · earnings in 32d,2026-12-31
 CPAY,Corpay,Financials,4.74,4.841,461.87,daily limit,Strong Buy 4.74 2 nights · momentum A+ · vol 36% (78th pct) Normal · earnings in 34d,2026-12-31
-CSX,CSX Corporation,Industrials,4.57,4.826,49.15,daily limit,Strong Buy 4.57 2 nights · momentum B- · vol 24% (8th pct) Normal · earnings in 28d,2026-12-31
-REGN,Regeneron Pharmaceuticals,Health Care,4.61,4.803,1026.73,daily limit,Strong Buy 4.61 2 nights · momentum A- · vol 33% (51th pct) Calm · earnings in 29d,2026-12-31
-ANET,Arista Networks,Information Technology,4.62,4.785,228.02,daily limit,Strong Buy 4.62 2 nights · momentum A · vol 60% (58th pct) Calm · earnings in 40d,2026-12-31
-MCK,McKesson,Health Care,4.53,4.772,1093.0,daily limit,Strong Buy 4.53 2 nights · momentum B+ · vol 31% (34th pct) Calm · earnings in 34d,2026-12-31
-NTAP,NetApp,Information Technology,4.57,4.73,202.35,daily limit,Strong Buy 4.57 2 nights · momentum B · vol 51% (35th pct) Elevated · earnings in 63d,2026-12-31
-TPR,"Tapestry, Inc.",Consumer Discretionary,4.74,4.678,132.15,daily limit,Strong Buy 4.74 2 nights · momentum B- · vol 42% (76th pct) Normal · earnings in 35d,2026-12-31
-PLTR,Palantir Technologies,Information Technology,4.64,4.662,210.54,daily limit,Strong Buy 4.64 2 nights · momentum B- · vol 60% (57th pct) Calm · earnings in 32d,2026-12-31
-HWM,Howmet Aerospace,Industrials,4.67,4.617,239.44,daily limit,Strong Buy 4.67 2 nights · momentum B- · vol 39% (75th pct) Normal · earnings in 49d,2026-12-31
+GM,General Motors,Consumer Discretionary,4.59,4.827,90.31,daily limit,Strong Buy 4.59 2 nights · momentum A+ · vol 36% (50th pct) Normal · earnings in 27d,2026-12-31
+CSX,CSX Corporation,Industrials,4.57,4.827,49.15,daily limit,Strong Buy 4.57 2 nights · momentum B- · vol 24% (8th pct) Normal · earnings in 28d,2026-12-31
+PDD,PDD Holdings,Consumer Discretionary,4.77,4.82,86.48,daily limit,Strong Buy 4.77 2 nights · momentum B- · vol 36% (48th pct) Normal · earnings in 84d,2026-12-31
+ANET,Arista Networks,Information Technology,4.61,4.779,228.02,daily limit,Strong Buy 4.61 2 nights · momentum A · vol 60% (57th pct) Calm · earnings in 40d,2026-12-31
+NTAP,NetApp,Information Technology,4.6,4.773,202.35,daily limit,Strong Buy 4.60 2 nights · momentum B · vol 51% (34th pct) Elevated · earnings in 63d,2026-12-31
+REGN,Regeneron Pharmaceuticals,Health Care,4.54,4.729,1026.73,daily limit,Strong Buy 4.54 2 nights · momentum A- · vol 33% (52th pct) Calm · earnings in 29d,2026-12-31
+TPR,"Tapestry, Inc.",Consumer Discretionary,4.74,4.689,132.15,daily limit,Strong Buy 4.74 2 nights · momentum B · vol 42% (76th pct) Normal · earnings in 35d,2026-12-31
+PLTR,Palantir Technologies,Information Technology,4.62,4.664,210.54,daily limit,Strong Buy 4.62 2 nights · momentum B- · vol 60% (55th pct) Calm · earnings in 32d,2026-12-31
+HPE,Hewlett Packard Enterprise,Information Technology,4.58,4.637,48.69,daily limit,Strong Buy 4.58 2 nights · momentum B+ · vol 67% (67th pct) Normal · earnings in 61d,2026-12-31
+HWM,Howmet Aerospace,Industrials,4.66,4.613,239.44,daily limit,Strong Buy 4.66 2 nights · momentum B- · vol 39% (74th pct) Normal · earnings in 49d,2026-12-31
