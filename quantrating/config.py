@@ -225,6 +225,19 @@ RECOMMEND = {
         "max_open": 20,
         "max_per_sector": 4,
         "cooldown_days": 10,              # no re-buy within N days of a sell
+        # NEW v2.10: BUY days. None = a BUY every night (today). [4] = Fridays only (Mon=0 ... Fri=4).
+        # A missed BUY day (holiday) is caught up on the next session. SELLs are still checked nightly.
+        "weekdays": None,
+        # NEW v2.11: rank buffer, entry side. None = no rank limit. 20 = a new BUY must rank in the
+        # top 20 by quant score among all rated names tonight (on top of the rating filters).
+        "rank_entry": None,
+        # NEW v2.11: wash sale (US tax rule: a loss is disallowed if substantially identical stock is
+        # bought within 30 days before or after the loss sale). After a SELL at a loss, no new BUY of
+        # that stock (or its other share class) for wash_sale_days calendar days. 0 = off.
+        "wash_sale_days": 30,
+        "wash_sale_markets": ["us"],      # India has no wash-sale rule
+        "wash_sale_groups": [["GOOG", "GOOGL"], ["BRK-A", "BRK-B"], ["FOX", "FOXA"], ["NWS", "NWSA"]],
+        "wash_sale_no_add_at_loss": False,   # True: no repeat BUY (= "add more") of a holding below its entry price
     },
     "sell": {
         "ratings": ["Sell", "Strong Sell"],
@@ -234,6 +247,17 @@ RECOMMEND = {
         "review_regimes": ["Extreme"],
         "vol_stop_k": None,               # e.g. 2.5: sell if price < high since entry by 2.5 sigma
         "max_per_day": 1,                 # NEW v2.7: one SELL per night; extra sells wait (worst first)
+        # NEW v2.9.2: swap. When the list is full and the best waiting stock scores at least
+        # `swap_margin` more than the weakest holding (held >= swap_min_days), SELL the weakest and
+        # BUY the waiting stock the same night. Still one BUY and at most max_per_day SELLs a night.
+        "swap_margin": None,              # e.g. 0.75; None = off (the v2.7-v2.9.1 behaviour)
+        "swap_min_days": 28,              # calendar days a holding is kept before it can be swapped out
+        "swap_candidates": 5,             # look at the N best waiting stocks
+        # NEW v2.11: rank buffer, exit side. None = off. 40 = SELL a holding whose score rank has been
+        # worse than 40 for rank_exit_nights nights in a row. Enter high (rank_entry), leave only when it
+        # has clearly dropped: winners stay, faded stocks go, and turnover stays low.
+        "rank_exit": None,
+        "rank_exit_nights": 2,            # 1 or 2 (tonight and the previous night)
     },
     # NEW v2.7: the BUY of the day. Tier by tier, the best NEW stock with room in the list is bought;
     # if none, the best stock ALREADY in the list that passes the same tier is bought again (repeat).
@@ -260,5 +284,42 @@ RESEARCH = {
     "min_stocks": 20,                   # skip dates with fewer stocks
 }
 
+# NEW v2.12: 50-day and 200-day support / resistance (display only, see levels.py)
+LEVELS = {"windows": [50, 200], "pivot_k": 5, "cluster_pct": 0.015}
+
 # NEW v2.8: Bollinger bands (display only): N-day moving average +/- K standard deviations
 BOLLINGER = {"n": 20, "k": 2.0, "squeeze_pct": 10, "lookback": 126}
+
+
+# ---------------------------------------------------------------------------
+# NEW v2.9: 5-year backtest (python -m quantrating backtest)
+# ---------------------------------------------------------------------------
+# The live model uses some data that has no history (forward P/E, consensus growth, analyst
+# revisions). The backtest keeps the same factors, weights, percentiles, caps, hysteresis and
+# signal rules, and swaps those metrics for point-in-time equivalents built from filings:
+BT_FACTORS = {
+    "value": {"pe_ttm": -1, "peg": -1, "ev_ebitda": -1, "ev_sales": -1, "ps_ttm": -1, "pb": -1, "p_fcf": -1},
+    "growth": {"rev_growth_yoy": +1, "eps_growth_yoy": +1, "rev_cagr_3y": +1, "ebitda_growth_yoy": +1},
+    "profitability": {"gross_margin": +1, "ebitda_margin": +1, "op_margin": +1, "net_margin": +1,
+                      "roe": +1, "roa": +1, "fcf_margin": +1},
+    "momentum": {"ret_1m": +1, "ret_3m": +1, "ret_6m": +1, "ret_9m": +1, "ret_12m": +1,
+                 "ret_12m_ex1m": +1, "px_vs_sma50": +1, "px_vs_sma200": +1},
+    # proxy for analyst revisions: how reported earnings / revenue moved in the last 90 days,
+    # plus EPS surprises (Yahoo earnings calendar) when available
+    "revisions": {"ni_chg_90d": +1, "rev_chg_90d": +1, "eps_surprise_last": +1,
+                  "eps_surprise_avg4": +1, "beat_count_4q": +1},
+}
+BACKTEST = {
+    "years": 5,
+    "freq": "weekly",            # weekly (last session of each week) | daily | monthly
+    "lookback_years": 2.2,       # price history before the start (12-month momentum, 2-year vol percentile)
+    "cost_bps": 10,              # trading cost per buy and per sell, in basis points
+    "top_n": 20,                 # "top 20 by score" basket
+    "top_costs": True,           # NEW v2.9.2: charge cost_bps on the top-N basket's weekly turnover
+    "horizons": [21, 63, 126, 252],
+    "sec_user_agent": "",        # or set the SEC_USER_AGENT environment variable ("Name email")
+    "lag_q": {"us": 45, "in": 60},   # yfinance statements: days after quarter end assumed public
+    "lag_a": {"us": 75, "in": 90},   # ... after fiscal year end
+    "surprises": True,           # EPS surprise history from Yahoo (one request per stock, cached)
+    "max_age_days": 7,           # reuse cached downloads this long
+}

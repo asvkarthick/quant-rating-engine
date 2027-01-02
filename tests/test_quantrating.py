@@ -356,7 +356,8 @@ def test_build_charts_offline(tmp_path):
     p = json.loads(js.split("=", 2)[2].rstrip(";\n"))
     assert {"daily", "monthly", "intraday", "stats", "divs"} <= set(p)
     assert p["asof"] == "2026-12-11" and p["cur"] == "INR"
-    assert [s["h"] for s in p["stats"]] == ["Trading", "Volatility", "Valuation", "Dividends", "Analysts"]  # v2.4
+    assert [s["h"] for s in p["stats"]] == ["Trading", "Volatility", "Support & resistance", "Valuation", "Dividends", "Analysts"]  # v2.12
+    assert p["lv"]["sr"]["50"]["s"]["v"] and p["lv"]["ma"]["sma50"]                                                 # v2.12
     assert p["intraday"]["days"][-1]["m"][0] == 555                # 09:15 IST
     etf_files = list((tmp_path / "charts" / "in").glob("*BEES*.js"))
     assert etf_files, "ETF chart files are written too"
@@ -752,11 +753,12 @@ def test_signal_scenario_buy_review_sell_cooldown():
     assert picks[3] == ("AAA", "repeat", "full") and picks[4] == ("CCC", "repeat", "full")
     assert len(led) == 5                                                      # repeats open nothing
     aaa = led[led.ticker == "AAA"].iloc[0]
-    assert aaa.close_reason == "rating Strong Sell" and aaa.open_price == 100 and aaa.close_price == 95
+    assert aaa.close_reason.startswith("rating Strong Sell") and aaa.open_price == 100 and aaa.close_price == 95
+    assert "wash-sale window" in aaa.close_reason                             # NEW v2.11: loss sale noted
     assert aaa.bench_return == pytest.approx(5040 / 5000 - 1)
     q = ev[(ev.ticker == "BBB") & (ev.action == "REVIEW")].iloc[0]
     assert "waiting for confirmation" in q.reason                             # plain Sell needs 2 nights
-    assert led.set_index("ticker").at["BBB", "close_reason"] == "rating Sell 2 nights"
+    assert led.set_index("ticker").at["BBB", "close_reason"].startswith("rating Sell 2 nights")
     assert "DDD" not in set(led.ticker)                                       # momentum D
 
 
@@ -1075,7 +1077,8 @@ def test_nightly_v28_hysteresis_benchmark_research_explain(tmp_path):
     h = pd.read_csv(hist / "in" / "2026-12-09.csv", index_col=0)
     assert {"quant_rating_raw", "rating_held"} <= set(h.columns)
     meta = json.load(open(out / "in" / "meta.json"))
-    assert meta["version"] == "2.8.0" and meta["comp_sd"] > 0
+    import quantrating
+    assert meta["version"] == quantrating.__version__ and meta["comp_sd"] > 0
     b = pd.read_csv(out / "in" / "benchmark.csv", index_col=0)
     assert list(b.index) == days
     rep = json.load(open(out / "in" / "research.json"))
@@ -1152,3 +1155,428 @@ def test_cli_research_and_explain(tmp_path, monkeypatch, capsys):
     o = capsys.readouterr().out
     assert "Research · IN" in o and "mean IC" in o and "weighted mean" in o and t in o
     assert len(pd.read_csv(tmp_path / "ic.csv")) == 2
+
+
+# ================================================================ NEW v2.9: backtest
+from quantrating import pit as PT
+from quantrating import backtest as BT
+FIX = os.path.join(os.path.dirname(__file__), "fixtures")
+
+
+def test_pit_sec_parser_on_real_apple_filings():
+    js = json.load(open(os.path.join(FIX, "aapl_companyfacts_subset.json")))
+    tl = PT.timeline(PT.parse_companyfacts(js))
+    at = lambda d, c: float(tl.loc[pd.Timestamp(d), c])
+    assert at("2026-01-31", "rev_ttm") == 435_617e6          # Q2-Q4 FY25 (Q4 = FY - 9M YTD) + Q1 FY26
+    assert at("2026-08-01", "rev_ttm") == 466_823e6
+    assert at("2026-11-04", "rev_ttm") == 478_834e6           # the 10-K: fiscal year 2026
+    assert at("2026-11-04", "rev_ttm1y") == 416_161e6
+    assert at("2026-08-01", "ocf_ttm") == 146_724e6           # cash flow is filed year-to-date only
+    assert at("2026-11-04", "ocf_ttm") == 145_097e6
+    assert at("2026-11-04", "eq") == 112_093e6 and at("2026-11-04", "eq_1y") == 73_733e6
+    assert at("2026-11-04", "shares") == 14_532_182_000
+    assert str(tl.index[0].date()) == "2025-02-01"            # known the day AFTER the filing
+
+
+def test_pit_no_lookahead_and_restatement():
+    facts = [{"c": "rev", "start": "2025-01-01", "end": "2025-12-31", "val": 100.0, "filed": "2026-02-10"},
+             {"c": "rev", "start": "2025-01-01", "end": "2025-12-31", "val": 90.0, "filed": "2026-06-01"},   # restated
+             {"c": "eq", "start": None, "end": "2025-12-31", "val": 50.0, "filed": "2026-02-10"}]
+    tl = {"X": PT.timeline(facts)}
+    d = pd.DatetimeIndex(["2026-02-10", "2026-02-11", "2026-05-31", "2026-06-02"])
+    m = PT.asof_matrix(tl, "rev_ttm", d)["X"]
+    assert math.isnan(m.iloc[0]) and m.iloc[1] == 100 and m.iloc[2] == 100 and m.iloc[3] == 90
+    yf_facts = PT.facts_from_frames({"a_is": pd.DataFrame({pd.Timestamp("2025-12-31"): [500.0]}, index=["Total Revenue"])}, 45, 75)
+    assert yf_facts[0]["filed"] == "2026-03-16"               # fixed lag when no filing date exists
+
+
+def test_raw_close_undoes_splits_and_metric_definitions():
+    idx = pd.bdate_range("2025-01-01", periods=6)
+    close = pd.DataFrame({"A": [25.0, 25, 25, 26, 26, 26]}, index=idx)      # split-adjusted
+    spl = pd.DataFrame({"A": [0, 0, 0, 4.0, 0, 0]}, index=idx)
+    raw = BT.raw_close(close, spl)["A"]
+    assert list(raw) == [100, 100, 100, 26, 26, 26]
+    # momentum: same as the nightly metrics.price_metrics on the same series
+    rng = np.random.default_rng(0)
+    days = pd.bdate_range("2023-01-02", periods=420)
+    a = pd.DataFrame({"S": 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 420))),
+                      "BEN": 100 * np.exp(np.cumsum(rng.normal(0, 0.008, 420)))}, index=days)
+    pm, _, _ = BT.price_matrices(a, "BEN", days[-1:])
+    from quantrating.metrics import price_metrics
+    ref = price_metrics(a["S"], a["BEN"])
+    for k in ("ret_1m", "ret_12m", "ret_12m_ex1m", "px_vs_sma50", "px_vs_sma200", "vol_1y"):
+        assert pm[k]["S"].iloc[-1] == pytest.approx(ref[k], rel=1e-9)
+    from quantrating.volatility import close_vol_metrics
+    assert pm["hv20_pct"]["S"].iloc[-1] == pytest.approx(close_vol_metrics(a["S"].iloc[-504:])["hv20_pct"], abs=1e-9)
+
+
+def test_signal_portfolio_costs_and_stats():
+    idx = pd.bdate_range("2025-01-01", periods=5)
+    A = pd.DataFrame({"X": [10, 11, 12.1, 12.1, 12.1], "Y": [10, 10, 10, 11, 11]}, index=idx)
+    led = pd.DataFrame([{"ticker": "X", "opened": "2025-01-01", "closed": "2025-01-03"},
+                        {"ticker": "Y", "opened": "2025-01-02", "closed": None}])
+    port, n = BT.signal_portfolio(led, A, idx[0], idx[-1], cost_bps=10)
+    assert port.iloc[0] == pytest.approx(0.10 - 0.001)                         # day 2: X only, entry cost
+    assert port.iloc[1] == pytest.approx(((0.10 - 0.001) + (0.0 - 0.001)) / 2)  # X exits (cost), Y enters (cost)
+    assert port.iloc[2] == pytest.approx(0.10) and list(n) == [1, 2, 1, 1]
+    s = BT.series_stats(pd.Series([0.01] * 252), pd.Series([0.005] * 252))
+    assert s["cagr"] == pytest.approx(1.01 ** 252 - 1) and s["max_dd"] == 0
+
+
+def test_backtest_offline_end_to_end(tmp_path, capsys):
+    s = BT.run_backtest("us", offline=True, limit=36, years=2.5, freq="monthly", out_dir=str(tmp_path / "us"),
+                        progress=False, synthetic_premium=0.5)               # strong planted premium
+    for f in ("summary.json", "equity.csv", "trades.csv", "signals.csv", "forward.csv", "coverage.csv", "report.html"):
+        assert (tmp_path / "us" / f).exists()
+    assert s["n_dates"] in (30, 31) and s["offline"] and s["rated_mean"] > 0.95
+    st = s["stats"]
+    assert st["Strong Buy"]["cagr"] > st["Strong Sell"]["cagr"]                  # the planted premium shows
+    r126 = [r for r in s["research"] if r["h"] == 126][0]
+    assert r126["mean_ic"] > 0 and r126["spread"] > 0
+    ev = pd.read_csv(tmp_path / "us" / "signals.csv")
+    assert (ev[ev.action == "BUY"].groupby("date").size() == 1).all()            # one BUY of the day per date
+    assert len(list((tmp_path / "us" / "history" / "us").glob("*.csv"))) == s["n_dates"]
+    eq = pd.read_csv(tmp_path / "us" / "equity.csv", index_col=0)
+    assert {"signals", "top", "Strong Buy", "index", "n_positions"} <= set(eq.columns)
+    assert "Backtest" in open(tmp_path / "us" / "report.html").read()
+    assert "Signal portfolio" in BT.format_summary(s)
+
+
+def test_backtest_rule_overrides():
+    r = BT.apply_rule_overrides(RC.cfg(), ["buy.max_open=40", "sell.confirm_days.Sell=1", "buy.daily_pick=false"])
+    assert r["buy"]["max_open"] == 40 and r["sell"]["confirm_days"] == {"Sell": 1, "Strong Sell": 1}
+    assert r["buy"]["daily_pick"] is False and C.RECOMMEND["buy"]["max_open"] == 20      # config untouched
+    with pytest.raises(KeyError):
+        BT.apply_rule_overrides(RC.cfg(), ["buy.nope=1"])
+
+
+# ================================================================ NEW v2.9.1
+def test_yf_cache_dir_falls_back_to_a_writable_folder(tmp_path, monkeypatch):
+    from quantrating import data as D
+    monkeypatch.setenv("QR_YF_CACHE", "/dev/null/not-a-folder")          # unusable
+    monkeypatch.setattr(C, "CACHE_DIR", str(tmp_path / "repo-cache"))
+    assert D.yf_cache_dir() == str(tmp_path / "repo-cache" / "yfinance")
+    monkeypatch.setattr(C, "CACHE_DIR", "/dev/null/also-bad")
+    assert D.yf_cache_dir().startswith(__import__("tempfile").gettempdir())
+    monkeypatch.setenv("QR_YF_CACHE", str(tmp_path / "mine"))
+    assert D.yf_cache_dir() == str(tmp_path / "mine")
+
+
+def test_backtest_stops_with_clear_message_when_yahoo_fails(tmp_path, monkeypatch):
+    empty = {"adj": pd.DataFrame(), "close": pd.DataFrame(), "splits": pd.DataFrame()}
+    monkeypatch.setattr(BT, "load_prices_bt", lambda *a, **k: empty)
+    called = []
+    monkeypatch.setattr(PT, "load_sec_facts", lambda *a, **k: called.append(1) or {})
+    with pytest.raises(RuntimeError) as err:
+        BT.run_backtest("us", limit=10, out_dir=str(tmp_path / "us"), progress=False)
+    assert "unable to open database file" in str(err.value) and "QR_YF_CACHE" in str(err.value)
+    assert not called                                     # stopped before the slow SEC step
+
+
+# ---------------------------------------------------------------------------
+# NEW v2.9.2: swap rule, costs on the top-N basket, SEC cache start date
+# ---------------------------------------------------------------------------
+def test_swap_weakest_for_clearly_better_stock():
+    rules = RC.cfg({"buy": {"max_open": 2, "max_new_per_day": 10, "max_per_sector": 10},
+                    "sell": {"swap_margin": 0.75, "swap_min_days": 0}})
+    led, ev = _open_all(["A", "B"], rules)
+    assert len(led) == 2
+    # A faded to Hold 3.2, C is a Strong Buy 4.9 waiting: swap A -> C (one SELL + one BUY)
+    d = _frame({"A": {"quant_rating": "Hold", "quant_score": 3.2}, "B": {"quant_score": 4.6}, "C": {"quant_score": 4.9}})
+    l2, e2 = RC.step(led, ev, d, d, "2026-12-02", "us", 101.0, rules, {})
+    t2 = e2[e2.date == "2026-12-02"]
+    assert list(t2[t2.action == "SELL"].ticker) == ["A"] and t2[t2.action == "SELL"].iloc[0].reason.startswith("swap: replaced by C")
+    assert list(t2[t2.action == "BUY"].ticker) == ["C"] and t2[t2.action == "BUY"].iloc[0].pick == "new"
+    assert set(l2[l2.closed.isna()].ticker) == {"B", "C"}
+    # margin not reached (4.9 - 4.6 < 0.75): no swap, repeat BUY instead
+    d3 = _frame({"B": {"quant_score": 4.6}, "C": {"quant_score": 4.7}, "D": {"quant_score": 4.9}})
+    l3, e3 = RC.step(l2, e2, d3, d3, "2026-12-03", "us", 101.0, rules, {})
+    t3 = e3[e3.date == "2026-12-03"]
+    assert (t3.action == "SELL").sum() == 0 and t3[t3.action == "BUY"].iloc[0].pick == "repeat"
+    # off by default, and swap_min_days protects new holdings
+    _, e4 = RC.step(led, ev, d, d, "2026-12-02", "us", 101.0,
+                    RC.cfg({"buy": {"max_open": 2, "max_new_per_day": 10, "max_per_sector": 10}}), {})
+    assert (e4[e4.date == "2026-12-02"].action == "SELL").sum() == 0
+    _, e5 = RC.step(led, ev, d, d, "2026-12-02", "us", 101.0,
+                    RC.cfg({"buy": {"max_open": 2, "max_new_per_day": 10, "max_per_sector": 10},
+                            "sell": {"swap_margin": 0.75, "swap_min_days": 28}}), {})
+    assert (e5[e5.date == "2026-12-02"].action == "SELL").sum() == 0
+
+
+def test_swap_respects_sell_limit_and_sector_cap():
+    rules = RC.cfg({"buy": {"max_open": 3, "max_new_per_day": 10, "max_per_sector": 10},
+                    "sell": {"swap_margin": 0.5, "swap_min_days": 0}})
+    led, ev = _open_all(["A", "B", "C"], rules)
+    # B is a Strong Sell tonight -> the one SELL of the night is B, so no swap; D takes B's slot
+    d = _frame({"A": {"quant_rating": "Hold", "quant_score": 3.0}, "B": {"quant_rating": "Strong Sell", "quant_score": 1.2},
+                "C": {"quant_score": 4.6}, "D": {"quant_score": 4.9}})
+    _, e2 = RC.step(led, ev, d, d, "2026-12-02", "us", 101.0, rules, {})
+    t2 = e2[e2.date == "2026-12-02"]
+    assert list(t2[t2.action == "SELL"].ticker) == ["B"] and list(t2[t2.action == "BUY"].ticker) == ["D"]
+    # sector cap: D (Energy) can only replace an Energy holding
+    r2 = RC.cfg({"buy": {"max_open": 3, "max_new_per_day": 10, "max_per_sector": 1},
+                 "sell": {"swap_margin": 0.5, "swap_min_days": 0}})
+    day = _frame({"A": {"sector": "Energy"}, "B": {"sector": "Utilities"}, "C": {"sector": "Materials"}})
+    l0, e0 = RC.step(pd.DataFrame(columns=RC.LEDGER_COLS), pd.DataFrame(columns=RC.EVENT_COLS), day, day,
+                     "2026-12-01", "us", 100.0, r2)
+    d2 = _frame({"A": {"sector": "Energy", "quant_score": 4.0, "quant_rating": "Buy"},
+                 "B": {"sector": "Utilities", "quant_score": 3.0, "quant_rating": "Hold"},
+                 "C": {"sector": "Materials", "quant_score": 4.6}, "D": {"sector": "Energy", "quant_score": 4.9}})
+    _, e3 = RC.step(l0, e0, d2, d2, "2026-12-02", "us", 101.0, r2, {})
+    t3 = e3[e3.date == "2026-12-02"]
+    assert list(t3[t3.action == "SELL"].ticker) == ["A"] and list(t3[t3.action == "BUY"].ticker) == ["D"]
+
+
+def test_basket_costs_and_turnover():
+    from quantrating import backtest as BT
+    idx = pd.bdate_range("2024-01-01", periods=15)
+    A = pd.DataFrame(100.0, index=idx, columns=["X", "Y", "Z"])          # flat prices: only costs move it
+    dates = [idx[0], idx[5], idx[10]]
+    fr = {dates[0]: ["X", "Y"], dates[1]: ["X", "Z"], dates[2]: ["X", "Z"]}
+    frames = {d: pd.DataFrame(index=fr[d]) for d in dates}
+    turn = []
+    r = BT.basket_returns(frames, A, dates, idx[-1], lambda f: list(f.index), cost_bps=10, turnover_out=turn)
+    assert turn == [0.5, 0.0]
+    assert r.sum() == pytest.approx(-(0.001 + 2 * 0.001 * 0.5))
+    assert BT.basket_returns(frames, A, dates, idx[-1], lambda f: list(f.index)).sum() == pytest.approx(0.0)
+
+
+def test_sec_cache_redownloads_for_an_earlier_start(tmp_path, monkeypatch):
+    from quantrating import pit as P
+    monkeypatch.setattr(P, "cik_map", lambda *a, **k: {"AAA": 1})
+    calls = []
+    monkeypatch.setattr(P, "_sec_get", lambda url, ua: calls.append(url) or {"facts": {}})
+    monkeypatch.setattr(P, "parse_companyfacts", lambda js: [{"c": "rev", "end": "2012-12-31", "val": 1, "filed": "2013-02-01"}])
+    P.load_sec_facts(["AAA"], str(tmp_path), "2015-01-01", ua="t t@x", pause=0)
+    P.load_sec_facts(["AAA"], str(tmp_path), "2016-01-01", ua="t t@x", pause=0)   # later start: cache is fine
+    assert len(calls) == 1
+    P.load_sec_facts(["AAA"], str(tmp_path), "2010-01-01", ua="t t@x", pause=0)   # earlier start: download again
+    assert len(calls) == 2
+
+
+def test_compare_experiments_pass_rules(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("cmpx", os.path.join(os.path.dirname(__file__), "..", "scripts", "compare_experiments.py"))
+    cm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cm)
+    idx = pd.bdate_range("2022-01-03", periods=756)
+    rng = np.random.default_rng(3)
+    b = rng.normal(0.0004, 0.01, len(idx))
+    for name, extra in (("E0", -0.0002), ("E4", 0.0003)):
+        r = b + extra + rng.normal(0, 0.003, len(idx))
+        eq = pd.DataFrame({"signals": np.cumprod(1 + r), "top": np.cumprod(1 + b + 0.0001), "all": np.cumprod(1 + b),
+                           "index": np.cumprod(1 + b), "n_positions": 20}, index=idx)
+        d = tmp_path / "is" / name / "us"
+        d.mkdir(parents=True)
+        eq.index.name = "date"
+        eq.to_csv(d / "equity.csv")
+        json.dump({"start": "2022-01-03", "end": str(idx[-1].date()), "freq": "weekly", "version": "2.9.2", "top_n": 20,
+                   "rule_overrides": [], "trades": {}, "stats": {"top": {"turnover": 0.1}}}, open(d / "summary.json", "w"))
+    cm.main([str(tmp_path), "--offline"])
+    df = pd.read_csv(tmp_path / "comparison.csv")
+    e4 = df[df.variant == "E4"].iloc[0]
+    e0 = df[df.variant == "E0"].iloc[0]
+    assert e4.excess_cagr > 0.05 and bool(e4.pass_beat_spy) and bool(e4.pass_ir) and bool(e4.confirmed)
+    assert e0.excess_cagr < 0 and not bool(e0.confirmed)
+    assert "Top 20 weekly (E0)" in set(df.variant) and "SPY" in set(df.variant)
+    assert (tmp_path / "comparison.html").exists()
+
+
+def test_parse_weights():
+    from quantrating import backtest as BT
+    w = BT.parse_weights("momentum=0.5,value=0")
+    assert w["value"] == 0 and abs(sum(w.values()) - 1) < 1e-9 and w["momentum"] > w["revisions"]
+    assert BT.parse_weights("") is None
+    with pytest.raises(KeyError):
+        BT.parse_weights("quality=1")
+
+
+# ---------------------------------------------------------------------------
+# NEW v2.10: BUY days (weekly buying) and the slot-weighted account
+# ---------------------------------------------------------------------------
+def test_is_buy_day_weekdays_and_holiday_catch_up():
+    ev = pd.DataFrame({"date": ["2026-12-04"], "action": ["BUY"]})           # a Friday
+    assert RC.is_buy_day("2026-12-07", ev, None)                            # no rule: every night
+    assert not RC.is_buy_day("2026-12-07", ev, [4])                          # Monday
+    assert RC.is_buy_day("2026-12-11", ev, [4])                              # Friday
+    assert RC.is_buy_day("2026-12-08", pd.DataFrame(columns=["date", "action"]), [4])   # first night
+    hol = pd.DataFrame({"date": ["2026-03-27"], "action": ["BUY"]})         # Fri; 2026-04-03 is Good Friday
+    assert not RC.is_buy_day("2026-04-02", hol, [4])                         # Thursday, 6 days later
+    assert RC.is_buy_day("2026-04-06", hol, [4])                             # Monday after the holiday: caught up
+
+
+def test_weekly_buy_day_in_step():
+    rules = RC.cfg({"buy": {"weekdays": [4], "max_per_sector": 10}})
+    e0 = pd.DataFrame(columns=RC.EVENT_COLS)
+    d = _frame({"A": {}, "B": {"quant_score": 4.8}})
+    led, ev = RC.step(pd.DataFrame(columns=RC.LEDGER_COLS), e0, d, d, "2026-12-04", "us", 100.0, rules)   # Fri
+    assert list(ev.action) == ["BUY"]
+    cand = []
+    l2, e2 = RC.step(led, ev, d, d, "2026-12-07", "us", 100.0, rules, {}, candidates_out=cand)           # Mon
+    assert (e2.date == "2026-12-07").sum() == 0 and cand and cand[0]["waiting_for"] == "next BUY day"
+    # SELLs still happen on a non-BUY day
+    s = _frame({"B": {"quant_rating": "Strong Sell", "quant_score": 1.2}, "A": {}})
+    l3, e3 = RC.step(l2, e2, s, s, "2026-12-08", "us", 100.0, rules, {})
+    t3 = e3[e3.date == "2026-12-08"]
+    assert list(t3.action) == ["SELL"]
+    l4, e4 = RC.step(l3, e3, d, d, "2026-12-11", "us", 100.0, rules, {})                               # Fri
+    assert list(e4[e4.date == "2026-12-11"].action) == ["BUY"]
+    txt = " ".join(RC._rules_text(rules)["buy"])
+    assert "BUYs only on Friday" in txt
+
+
+def test_slot_weighted_portfolio_keeps_cash():
+    from quantrating import backtest as BT
+    idx = pd.bdate_range("2024-01-01", periods=6)
+    A = pd.DataFrame({"X": [100, 110, 121, 121, 121, 121.0]}, index=idx)
+    led = pd.DataFrame([{"ticker": "X", "opened": str(idx[0].date()), "closed": np.nan}])
+    eq, _ = BT.signal_portfolio(led, A, idx[0], idx[-1], 0)
+    sl, _ = BT.signal_portfolio(led, A, idx[0], idx[-1], 0, slots=4)
+    assert eq.iloc[0] == pytest.approx(0.10) and sl.iloc[0] == pytest.approx(0.025)
+
+
+def test_not_rated_row_two_nights_sells():                                   # FIX v2.10
+    led, ev = _open_all(["A", "B"])
+    nr = _frame({"A": {"quant_rating": "Not Rated", "quant_score": np.nan}, "B": {}})
+    l2, e2 = RC.step(led, ev, nr, _frame({"A": {}, "B": {}}), "2026-12-02", "us", 100.0, RC.cfg(), {})
+    assert (e2[e2.date == "2026-12-02"].action == "SELL").sum() == 0           # one night: REVIEW only
+    l3, e3 = RC.step(l2, e2, nr, nr, "2026-12-03", "us", 100.0, RC.cfg(), {})
+    t3 = e3[e3.date == "2026-12-03"]
+    assert list(t3[t3.action == "SELL"].ticker) == ["A"]
+
+
+# ---------------------------------------------------------------------------
+# NEW v2.11: rank buffer and wash sale
+# ---------------------------------------------------------------------------
+def _universe(scores, **extra):
+    """Frame with the given scores (all Strong Buy) plus filler names to rank against."""
+    rows = {t: {"quant_score": s_, **extra.get(t, {})} for t, s_ in scores.items()}
+    return _frame(rows)
+
+
+def test_score_ranks():
+    f = _universe({"A": 4.9, "B": 4.5, "C": 4.9, "D": 3.0})
+    r = RC.score_ranks(f)
+    assert r["A"] == 1 and r["C"] == 1 and r["B"] == 3 and r["D"] == 4
+    assert RC.score_ranks(None) == {}
+
+
+def test_rank_buffer_exit_needs_two_nights_and_rank_entry():
+    rules = RC.cfg({"buy": {"max_new_per_day": 10, "max_per_sector": 10},
+                    "sell": {"rank_exit": 3, "rank_exit_nights": 2, "max_per_day": 3}})
+    led, ev = _open_all(["A"], rules)
+    # A drops to rank 5 (still Strong Buy): night 1 keeps it, night 2 sells it
+    d1 = _universe({"A": 4.55, "B": 4.9, "C": 4.8, "D": 4.7, "E": 4.6})
+    prev = _universe({"A": 4.95, "B": 4.9})
+    l2, e2 = RC.step(led, ev, d1, prev, "2026-12-02", "us", 100.0, rules, {})
+    assert (e2[e2.date == "2026-12-02"].action == "SELL").sum() == 0
+    l3, e3 = RC.step(l2, e2, d1, d1, "2026-12-03", "us", 100.0, rules, {})
+    s3 = e3[(e3.date == "2026-12-03") & (e3.action == "SELL")]
+    assert list(s3.ticker) == ["A"] and s3.iloc[0].reason.startswith("rank buffer: rank 5 > 3")
+    # entry: with rank_entry=2 only B or C (ranks 1-2) can be a new BUY, never D or E
+    r2 = RC.cfg({"buy": {"max_new_per_day": 10, "max_per_sector": 10, "rank_entry": 2}})
+    l4, e4 = RC.step(pd.DataFrame(columns=RC.LEDGER_COLS), pd.DataFrame(columns=RC.EVENT_COLS), d1, d1,
+                     "2026-12-01", "us", 100.0, r2)
+    assert set(e4[e4.action == "BUY"].ticker) == {"B", "C"}
+    txt = " ".join(RC._rules_text(RC.cfg({"sell": {"rank_exit": 40}, "buy": {"rank_entry": 20}}))["sell"]
+                   + RC._rules_text(RC.cfg({"sell": {"rank_exit": 40}, "buy": {"rank_entry": 20}}))["buy"])
+    assert "rank buffer" in txt and "top 20" in txt
+
+
+def test_wash_sale_blocks_rebuy_after_loss_only_in_us():
+    rules = RC.cfg({"buy": {"cooldown_days": 0, "max_per_sector": 10}})
+    led, ev = _open_all(["A"], rules)                                       # bought at 10
+    loss = _frame({"A": {"quant_rating": "Strong Sell", "quant_score": 1.2, "price": 8.0}})
+    l2, e2 = RC.step(led, ev, loss, loss, "2026-12-02", "us", 100.0, rules, {})
+    sell = e2[e2.action == "SELL"].iloc[0]
+    assert "no re-buy until 2027-01-02" in sell.reason                      # 30 days + 1
+    back = _frame({"A": {"price": 8.5}})
+    cand = []
+    l3, e3 = RC.step(l2, e2, back, back, "2026-12-20", "us", 100.0, rules, {}, candidates_out=cand)
+    assert "A" not in set(l3[l3.closed.isna()].ticker)                       # blocked inside 30 days
+    assert any(c["ticker"] == "A" and c["waiting_for"].startswith("wash-sale window until 2027-01-02") for c in cand)
+    l4, e4 = RC.step(l2, e2, back, back, "2027-01-02", "us", 100.0, rules, {})
+    assert "A" in set(l4[l4.closed.isna()].ticker)                           # clear on day 31
+    # India: no wash-sale rule
+    li, ei = _open_all(["A"], rules)
+    li["market"] = "in"
+    l5, e5 = RC.step(li, ei, loss, loss, "2026-12-02", "in", 100.0, rules, {})
+    assert "wash-sale" not in e5[e5.action == "SELL"].iloc[0].reason
+    l6, _ = RC.step(l5, e5, back, back, "2026-12-20", "in", 100.0, rules, {})
+    assert "A" in set(l6[l6.closed.isna()].ticker)
+    # a gain sale does not block
+    gain = _frame({"A": {"quant_rating": "Strong Sell", "quant_score": 1.2, "price": 12.0}})
+    l7, e7 = RC.step(led, ev, gain, gain, "2026-12-02", "us", 100.0, rules, {})
+    assert "wash-sale" not in e7[e7.action == "SELL"].iloc[0].reason
+    assert RC.wash_sale_window(l7, "2026-12-10", "us", rules["buy"]) == {}
+
+
+def test_wash_sale_share_classes_and_no_add_at_loss():
+    b = RC.cfg()["buy"]
+    led = pd.DataFrame([{**{k: np.nan for k in RC.LEDGER_COLS}, "ticker": "GOOGL", "open_price": 100.0,
+                         "close_price": 90.0, "closed": "2026-12-01", "opened": "2026-11-01"}])
+    w = RC.wash_sale_window(led, "2026-12-15", "us", b)
+    assert set(w) == {"GOOG", "GOOGL"} and w["GOOG"]["via"] == "GOOGL" and w["GOOG"]["clear_on"] == "2027-01-01"
+    rules = RC.cfg({"buy": {"max_open": 1, "wash_sale_no_add_at_loss": True}})
+    l0, e0 = _open_all(["A"], rules)
+    down = _frame({"A": {"price": 9.0}})
+    _, e1 = RC.step(l0, e0, down, down, "2026-12-02", "us", 100.0, rules, {})
+    assert (e1[e1.date == "2026-12-02"].action == "BUY").sum() == 0           # no "buy more" of a loser
+    _, e2 = RC.step(l0, e0, down, down, "2026-12-02", "us", 100.0, RC.cfg({"buy": {"max_open": 1}}), {})
+    assert e2[e2.date == "2026-12-02"].iloc[0].pick == "repeat"               # default: repeat allowed
+
+
+# ---------------------------------------------------------------------------
+# NEW v2.12: 50 / 200-day support, resistance and moving averages
+# ---------------------------------------------------------------------------
+def _ohlc(close):
+    idx = pd.bdate_range("2025-01-01", periods=len(close))
+    c = pd.Series(close, index=idx, dtype=float)
+    return pd.DataFrame({"Open": c, "High": c * 1.002, "Low": c * 0.998, "Close": c})
+
+
+def test_pivots_and_zones():
+    from quantrating import levels as LV
+    c = [10, 11, 12, 13, 14, 15, 14, 13, 12, 11, 10, 11, 12, 13, 14, 15.1, 14, 13, 12, 11, 10]
+    d = _ohlc(c)
+    ph, pl = LV.pivots(d["High"], d["Low"], k=5)
+    assert [round(p, 2) for _, p in ph] == [15.03, 15.13] and len(pl) == 1 and round(pl[0][1], 2) == 9.98
+    z = LV.zones(ph + pl, tol=0.015)
+    top = max(z, key=lambda x: x["level"])
+    assert top["touches"] == 2 and abs(top["level"] - 15.08) < 0.01      # two highs merged into one zone
+
+
+def test_support_resistance_windows():
+    from quantrating import levels as LV
+    wave = [100 + 8 * np.sin(i / 6) for i in range(260)]                  # swings between ~92 and ~108
+    d = _ohlc(wave[:-1] + [101.0])
+    r = LV.support_resistance(d, 200)
+    assert r["support"]["level"] < 101 < r["resistance"]["level"]
+    assert r["support"]["kind"] == "zone" and r["support"]["touches"] >= 2 and 91 < r["support"]["level"] < 93
+    assert 107 < r["resistance"]["level"] < 109 and r["resistance"]["dist"] > 0
+    up = _ohlc(list(np.linspace(50, 100, 120)))                           # straight up: new highs
+    u = LV.support_resistance(up, 50)
+    assert u["resistance"] is None and u["support"]["kind"] in ("low", "zone")
+    assert LV.support_resistance(_ohlc([1, 2, 3]), 50) is None
+
+
+def test_moving_averages_and_cross():
+    from quantrating import levels as LV
+    c = pd.Series(list(np.linspace(100, 60, 200)) + list(np.linspace(60, 120, 120)),
+                  index=pd.bdate_range("2025-01-01", periods=320))
+    m = LV.moving_averages(c)
+    assert abs(m["sma50"] - c.tail(50).mean()) < 1e-9 and m["px_vs_sma200"] > 0
+    assert m["cross"]["kind"] == "golden" and m["cross"]["since"] > "2025-10-01"
+    p = LV.to_payload(LV.levels(_ohlc(list(c))))
+    assert set(p["sr"]) == {"50", "200"} and p["ma"]["sma200"] and p["cross"]["kind"] == "golden"
+
+
+def test_levels_rows_in_key_stats():
+    from quantrating import charts as CHR
+    d = _ohlc([100 + 8 * np.sin(i / 6) for i in range(260)])
+    rows, payload = CHR.levels_section(d, "$")
+    labels = [r[0] for r in rows]
+    for lab in ("50-day support", "50-day resistance", "200-day support", "200-day resistance",
+                "50-day average", "200-day average", "50 / 200-day trend"):
+        assert lab in labels
+    assert payload["sr"]["200"]["s"]["v"] < payload["sr"]["200"]["r"]["v"]
